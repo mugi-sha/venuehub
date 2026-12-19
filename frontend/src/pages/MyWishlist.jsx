@@ -1,7 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../services/api';
-import { isLoggedIn, getUser, logout } from '../utils/auth';
+import { isLoggedIn, getUser } from '../utils/auth';
+import { formatRwf } from '../utils/format';
+import CustomerShell from '../components/CustomerShell';
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  BuildingIcon,
+  EyeIcon,
+  HeartIcon,
+  MapPinIcon,
+  RefreshIcon,
+  StarIcon,
+  UsersIcon,
+} from '../components/Icons';
+import './Dashboard.css';
+import './AccountShared.css';
 import './MyWishlist.css';
 
 const MyWishlist = () => {
@@ -27,7 +42,6 @@ const MyWishlist = () => {
 
   // Toast Notification State
   const [toastNotice, setToastNotice] = useState({ type: '', text: '' });
-  const [sidebarMobileOpen, setSidebarMobileOpen] = useState(false);
 
   // 2. Fetch Customer Wishlist & Enrich with Rating/Facilities
   const fetchWishlist = async () => {
@@ -92,7 +106,7 @@ const MyWishlist = () => {
       const res = await api.delete(`/wishlist/${venueId}`);
       if (res.data && res.data.status === 'success') {
         setWishlistItems(prev => prev.filter(item => item.venue_id !== venueId));
-        triggerToast('success', '❤️ Venue removed from your wishlist.');
+        triggerToast('success', 'Venue removed from your wishlist.');
         window.dispatchEvent(new Event('wishlistUpdated'));
       } else {
         triggerToast('warning', res.data?.message || 'Failed to remove venue from wishlist.');
@@ -112,21 +126,14 @@ const MyWishlist = () => {
     }, 4000);
   };
 
-  const handleLogout = () => {
-    logout();
-    navigate('/', { replace: true });
-  };
-
   const formatCurrency = (amount) => {
-    return amount != null && amount >= 0 
-      ? `₹${Number(amount).toLocaleString('en-IN')}` 
-      : 'Price on request';
+    return amount != null && Number(amount) >= 0 ? formatRwf(amount) : 'Price on request';
   };
 
   if (!currentUser) return null;
 
   return (
-    <div className="my-wishlist-page">
+    <>
       {/* Toast Notice Banner */}
       {toastNotice.text && (
         <div className={`toast-notice toast-${toastNotice.type}`}>
@@ -134,73 +141,25 @@ const MyWishlist = () => {
         </div>
       )}
 
-      <div className="container dashboard-container">
-        
-        {/* Mobile Sidebar Toggle Button */}
-        <button
-          className="dashboard-mobile-toggle"
-          onClick={() => setSidebarMobileOpen(!sidebarMobileOpen)}
-        >
-          {sidebarMobileOpen ? '✕ Close Sidebar' : '☰ Dashboard Menu'}
-        </button>
-
-        {/* 1. Sidebar Navigation */}
-        <aside className={`dashboard-sidebar glass-card ${sidebarMobileOpen ? 'is-open' : ''}`}>
-          <div className="sidebar-profile">
-            <div className="profile-avatar">
-              {currentUser.full_name ? currentUser.full_name[0].toUpperCase() : 'C'}
-            </div>
-            <div className="profile-info">
-              <h3 className="profile-name">{currentUser.full_name}</h3>
-              <span className="profile-role-badge">Customer</span>
-            </div>
-          </div>
-
-          <nav className="sidebar-nav">
-            <ul>
-              <li>
-                <Link to="/dashboard" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  📊 Overview
-                </Link>
-              </li>
-              <li>
-                <Link to="/dashboard/bookings" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  📅 My Bookings
-                </Link>
-              </li>
-              <li>
-                <Link to="/dashboard/quotations" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  📝 My Quotations
-                </Link>
-              </li>
-              <li>
-                <button type="button" className="sidebar-link active">
-                  ❤️ Wishlist ({wishlistItems.length})
-                </button>
-              </li>
-              <li>
-                <Link to="/dashboard/notifications" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  🔔 Notifications
-                </Link>
-              </li>
-            </ul>
-          </nav>
-
-          <div className="sidebar-footer">
-            <button type="button" className="btn btn-secondary btn-block" onClick={handleLogout}>
-              Logout
-            </button>
-          </div>
-        </aside>
-
-        {/* 2. Main Content */}
-        <main className="dashboard-main-content">
-          
+      <CustomerShell
+        active="wishlist"
+        pageLabel="Saved venues"
+        statusLabel={loading ? 'Syncing' : 'Up to date'}
+        counts={{ wishlist: wishlistItems.length }}
+        onRefresh={fetchWishlist}
+        refreshing={loading}
+        actions={
+          <Link to="/venues" className="customer-primary-btn">
+            <EyeIcon size={15} />
+            Find venues
+          </Link>
+        }
+      >
           {/* Header Bar */}
           <div className="glass-card page-header-card">
             <div className="header-top-row">
               <Link to="/dashboard" className="back-link">
-                ← Back to Dashboard
+                <ArrowLeftIcon size={14} /> Back to dashboard
               </Link>
             </div>
             <h1 className="page-header-title">
@@ -214,14 +173,15 @@ const MyWishlist = () => {
           {/* Error Banner */}
           {errorMessage && (
             <div className="glass-card filter-validation-error" style={{ marginBottom: '1.5rem' }}>
-              ⚠️ {errorMessage}
+              <AlertTriangleIcon size={16} />
+              <span>{errorMessage}</span>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={fetchWishlist}
                 style={{ marginLeft: '1rem' }}
               >
-                🔄 Try Again
+                <RefreshIcon size={13} /> Try again
               </button>
             </div>
           )}
@@ -238,17 +198,20 @@ const MyWishlist = () => {
                 <div key={item.id} className="glass-card wishlist-card">
                   <div className="wcard-header">
                     <div className="wcard-title-group">
-                      <span className="wcard-icon">🏰</span>
+                      <span className="wcard-icon">
+                        <BuildingIcon size={22} />
+                      </span>
                       <div>
                         <h3 className="wcard-venue-name">{item.venue_name}</h3>
                         <span className="wcard-location">
-                          📍 {item.venue_city}{item.venue_address ? `, ${item.venue_address}` : ''}
+                          <MapPinIcon size={12} /> {item.venue_city}
+                          {item.venue_address ? `, ${item.venue_address}` : ''}
                         </span>
                       </div>
                     </div>
                     {item.rating > 0 && (
                       <div className="wcard-rating" title={`${item.rating} star rating`}>
-                        ⭐ {item.rating.toFixed(1)}
+                        <StarIcon size={13} filled /> {item.rating.toFixed(1)}
                       </div>
                     )}
                   </div>
@@ -256,7 +219,9 @@ const MyWishlist = () => {
                   <div className="wcard-body-specs">
                     <div className="wspec-item">
                       <span className="wspec-label">Capacity</span>
-                      <span className="wspec-val">👥 {item.capacity_min} - {item.capacity_max} Guests</span>
+                      <span className="wspec-val">
+                        <UsersIcon size={12} /> {item.capacity_min} - {item.capacity_max} guests
+                      </span>
                     </div>
 
                     <div className="wspec-item">
@@ -281,7 +246,7 @@ const MyWishlist = () => {
                       className="btn btn-primary"
                       onClick={() => navigate(`/venues/${item.venue_id}`)}
                     >
-                      🔍 View Details
+                      <EyeIcon size={14} /> View details
                     </button>
                     <button
                       type="button"
@@ -289,7 +254,13 @@ const MyWishlist = () => {
                       disabled={deletingIds.includes(item.venue_id)}
                       onClick={() => handleRemoveFromWishlist(item.venue_id)}
                     >
-                      {deletingIds.includes(item.venue_id) ? 'Removing...' : '💔 Remove'}
+                      {deletingIds.includes(item.venue_id) ? (
+                        'Removing...'
+                      ) : (
+                        <>
+                          <HeartIcon size={14} /> Remove
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -297,20 +268,21 @@ const MyWishlist = () => {
             </div>
           ) : (
             <div className="glass-card empty-quotations-card">
-              <div className="empty-qicon">❤️</div>
+              <div className="empty-qicon">
+                <HeartIcon size={24} />
+              </div>
               <h3 className="empty-qtitle">No Saved Venues Yet</h3>
               <p className="empty-qtext">
                 Save venues you like and compare them later. Explore our venue directory to discover perfect event spaces.
               </p>
               <Link to="/venues" className="btn btn-primary" style={{ marginTop: '0.5rem' }}>
-                🔍 Explore Venues
+                <EyeIcon size={14} /> Explore venues
               </Link>
             </div>
           )}
 
-        </main>
-      </div>
-    </div>
+      </CustomerShell>
+    </>
   );
 };
 

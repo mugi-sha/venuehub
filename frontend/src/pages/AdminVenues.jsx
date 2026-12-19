@@ -1,8 +1,25 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../services/api';
+import {
+  adminGetVenueImages,
+  adminModerateVenueImage,
+  deleteVenueImage,
+} from '../services/venueImages';
 import { isLoggedIn, getUser } from '../utils/auth';
+import { formatRwf } from '../utils/format';
 import AdminSidebar from '../components/AdminSidebar';
+import {
+  AlertTriangleIcon,
+  CheckIcon,
+  EyeIcon,
+  MenuIcon,
+  RefreshIcon,
+  XIcon,
+} from '../components/Icons';
+import ImagePreview from '../components/ImagePreview';
+import VenueImageCard from '../components/VenueImageCard';
+import '../components/VenueImages.css';
 import './AdminDashboard.css';
 import './AdminUsers.css';
 import './AdminVenues.css';
@@ -33,6 +50,16 @@ const AdminVenues = () => {
   const [filterActive, setFilterActive] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  // Photo moderation panel
+  const [photoVenue, setPhotoVenue] = useState(null);
+  const [photoImages, setPhotoImages] = useState([]);
+  const [photoCounts, setPhotoCounts] = useState(null);
+  const [photoLoading, setPhotoLoading] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const [photoNotice, setPhotoNotice] = useState('');
+  const [photoBusyId, setPhotoBusyId] = useState(null);
+  const [photoPreviewIndex, setPhotoPreviewIndex] = useState(null);
 
   const fetchVenues = async () => {
     setLoading(true);
@@ -104,6 +131,100 @@ const AdminVenues = () => {
     }
   };
 
+  // ----------------------------------------------------
+  // PHOTO MODERATION
+  // ----------------------------------------------------
+  const fetchVenuePhotos = async (venueId, { silent = false } = {}) => {
+    if (!silent) setPhotoLoading(true);
+    setPhotoError('');
+    try {
+      const res = await adminGetVenueImages(venueId);
+      if (res.data?.status === 'success') {
+        const data = res.data.data || {};
+        setPhotoImages(Array.isArray(data.images) ? data.images : []);
+        setPhotoCounts(data.counts || null);
+      }
+    } catch (err) {
+      console.error('Failed to load venue photos:', err);
+      setPhotoError(err.response?.data?.message || 'Could not load photos for this venue.');
+    } finally {
+      if (!silent) setPhotoLoading(false);
+    }
+  };
+
+  const openPhotoManager = (venue) => {
+    setPhotoVenue(venue);
+    setPhotoImages([]);
+    setPhotoCounts(null);
+    setPhotoNotice('');
+    setPhotoError('');
+    setPhotoPreviewIndex(null);
+    fetchVenuePhotos(venue.id);
+  };
+
+  const closePhotoManager = () => {
+    setPhotoVenue(null);
+    setPhotoImages([]);
+    setPhotoCounts(null);
+    setPhotoPreviewIndex(null);
+    setPhotoError('');
+    setPhotoNotice('');
+  };
+
+  const handleModeratePhoto = async (image, status) => {
+    if (!photoVenue) return;
+
+    let note = null;
+    if (status === 'rejected') {
+      note = window.prompt(
+        'Reason for rejecting this photo (optional, shown to the owner):',
+        image.moderation_note || '',
+      );
+      if (note === null) return;
+    }
+
+    setPhotoBusyId(image.id);
+    setPhotoError('');
+    setPhotoNotice('');
+    try {
+      await adminModerateVenueImage(photoVenue.id, image.id, status, note);
+      await fetchVenuePhotos(photoVenue.id, { silent: true });
+      setPhotoNotice(
+        status === 'approved'
+          ? 'Photo approved and eligible for public display.'
+          : 'Photo rejected and removed from public display.',
+      );
+    } catch (err) {
+      console.error('Failed to moderate venue photo:', err);
+      setPhotoError(err.response?.data?.message || 'Could not update this photo.');
+    } finally {
+      setPhotoBusyId(null);
+    }
+  };
+
+  const handleDeleteAdminPhoto = async (image) => {
+    if (!photoVenue) return;
+    const label = image.original_filename || image.caption || `photo #${image.id}`;
+    if (!window.confirm(`Delete "${label}" permanently? This also removes the file from storage.`)) {
+      return;
+    }
+
+    setPhotoBusyId(image.id);
+    setPhotoError('');
+    setPhotoNotice('');
+    try {
+      await deleteVenueImage(photoVenue.id, image.id);
+      setPhotoPreviewIndex(null);
+      await fetchVenuePhotos(photoVenue.id, { silent: true });
+      setPhotoNotice('Photo deleted permanently.');
+    } catch (err) {
+      console.error('Failed to delete venue photo:', err);
+      setPhotoError(err.response?.data?.message || 'Could not delete this photo.');
+    } finally {
+      setPhotoBusyId(null);
+    }
+  };
+
   // Filter Logic
   const filteredVenues = venues.filter(venue => {
     if (filterApproval !== 'all' && venue.status !== filterApproval) return false;
@@ -136,7 +257,7 @@ const AdminVenues = () => {
               className="admin-mobile-toggle-btn"
               onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
             >
-              ☰
+              <MenuIcon size={18} />
             </button>
             <div>
               <h1 className="admin-page-title">Venue Approval & Control</h1>
@@ -145,19 +266,19 @@ const AdminVenues = () => {
           </div>
 
           <button className="btn btn-secondary btn-sm" onClick={fetchVenues} disabled={loading}>
-            🔄 Refresh
+            <RefreshIcon size={14} /> Refresh
           </button>
         </div>
 
         {errorMessage && (
           <div className="alert alert-error" style={{ marginBottom: '20px' }}>
-            <span>⚠️ {errorMessage}</span>
+            <span><AlertTriangleIcon size={15} /> {errorMessage}</span>
           </div>
         )}
 
         {successMessage && (
           <div className="alert alert-success" style={{ marginBottom: '20px' }}>
-            <span>✓ {successMessage}</span>
+            <span><CheckIcon size={15} /> {successMessage}</span>
           </div>
         )}
 
@@ -249,7 +370,7 @@ const AdminVenues = () => {
                         </td>
                         <td>{v.city}</td>
                         <td>{v.capacity_min} - {v.capacity_max} guests</td>
-                        <td className="font-mono">₹{v.base_price?.toLocaleString()}</td>
+                        <td className="font-mono">{formatRwf(v.base_price)}</td>
                         <td>
                           <span className={`status-pill status-${v.status}`}>
                             {v.status}
@@ -262,6 +383,14 @@ const AdminVenues = () => {
                         </td>
                         <td style={{ textAlign: 'right' }}>
                           <div className="action-buttons-group">
+                            <button
+                              className="btn-action btn-photos"
+                              onClick={() => openPhotoManager(v)}
+                              disabled={updatingId === v.id}
+                              title="Review and moderate venue photos"
+                            >
+                              <EyeIcon size={14} /> Photos
+                            </button>
                             {v.status === 'pending' && (
                               <>
                                 <button
@@ -320,6 +449,115 @@ const AdminVenues = () => {
           </div>
         )}
       </main>
+
+      {photoVenue && (
+        <div className="modal-overlay venue-photo-modal-overlay" onClick={closePhotoManager}>
+          <div
+            className="glass-card modal-content venue-photo-modal"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="venue-photo-modal-head">
+              <div>
+                <h2 className="modal-title">Photos - {photoVenue.name}</h2>
+                <p className="venue-photo-modal-subtitle">
+                  Verify owner uploads, approve or reject photos, and remove inappropriate
+                  content. Only approved photos appear publicly.
+                </p>
+              </div>
+              <div className="venue-photo-modal-head-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => fetchVenuePhotos(photoVenue.id)}
+                  disabled={photoLoading || Boolean(photoBusyId)}
+                >
+                  {photoLoading ? 'Loading...' : (
+                    <>
+                      <RefreshIcon size={13} /> Refresh
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="modal-close-btn"
+                  onClick={closePhotoManager}
+                  aria-label="Close photo moderation panel"
+                >
+                  <XIcon size={16} />
+                </button>
+              </div>
+            </div>
+
+            {photoError && (
+              <div className="alert alert-error" style={{ marginBottom: '16px' }}>
+                <span><AlertTriangleIcon size={15} /> {photoError}</span>
+              </div>
+            )}
+
+            {photoNotice && (
+              <div className="alert alert-success" style={{ marginBottom: '16px' }}>
+                <span><CheckIcon size={15} /> {photoNotice}</span>
+              </div>
+            )}
+
+            <div className="venue-image-summary venue-photo-modal-summary">
+              <span className="venue-image-summary-chip">
+                Total <strong>{photoCounts?.total ?? photoImages.length}</strong>
+              </span>
+              <span className="venue-image-summary-chip is-approved">
+                Approved <strong>{photoCounts?.approved ?? 0}</strong>
+              </span>
+              <span className="venue-image-summary-chip is-pending">
+                Pending <strong>{photoCounts?.pending ?? 0}</strong>
+              </span>
+              <span className="venue-image-summary-chip is-rejected">
+                Rejected <strong>{photoCounts?.rejected ?? 0}</strong>
+              </span>
+            </div>
+
+            {photoLoading ? (
+              <div className="admin-loading-container">
+                <div className="spinner"></div>
+                <p>Loading venue photos...</p>
+              </div>
+            ) : photoImages.length === 0 ? (
+              <div className="venue-photo-modal-empty">
+                <span><EyeIcon size={24} /></span>
+                <h3>No gallery photos</h3>
+                <p>This venue has not uploaded any photos yet.</p>
+              </div>
+            ) : (
+              <div className="venue-image-grid venue-photo-modal-grid">
+                {photoImages.map((image, index) => (
+                  <VenueImageCard
+                    key={image.id}
+                    image={image}
+                    index={index}
+                    total={photoImages.length}
+                    isAdmin
+                    busy={photoBusyId === image.id}
+                    onPreview={setPhotoPreviewIndex}
+                    onModerate={handleModeratePhoto}
+                    onDelete={handleDeleteAdminPhoto}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {photoVenue && photoPreviewIndex !== null && (
+        <ImagePreview
+          images={photoImages.map((image) => ({
+            src: image.image_url,
+            caption: image.caption || image.original_filename || '',
+          }))}
+          index={photoPreviewIndex}
+          name={`${photoVenue.name} photos`}
+          onClose={() => setPhotoPreviewIndex(null)}
+        />
+      )}
     </div>
   );
 };

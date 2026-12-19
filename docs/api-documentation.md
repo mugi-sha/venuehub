@@ -92,6 +92,27 @@ This document provides a comprehensive technical specification of all backend RE
   }
   ```
 
+### 2.1a Get Login Background Photo
+* **Method:** `GET`
+* **Route:** `/api/venues/login-background`
+* **Auth Required:** Public
+* **Purpose:** Selects the best approved wedding venue photograph from existing `venue_images` rows for the full-screen login background. Reception/ballroom photos rank first; primary, landscape, higher-resolution rows win ties.
+* **Response (200 OK):**
+  ```json
+  {
+    "status": "success",
+    "data": {
+      "image_url": "/uploads/seed/grand-ballroom.jpg",
+      "venue_id": 1,
+      "venue_name": "The Grand Ballroom",
+      "caption": null,
+      "width": null,
+      "height": null
+    }
+  }
+  ```
+* **Fallback:** Returns `"data": null` when no approved image exists. The frontend then uses its bundled `/offline/grand-ballroom.jpg` asset.
+
 ### 2.2 Get Venue Details
 * **Method:** `GET`
 * **Route:** `/api/venues/<id>`
@@ -208,7 +229,7 @@ This document provides a comprehensive technical specification of all backend RE
 * **Method:** `GET`
 * **Route:** `/api/bookings/my`
 * **Auth Required:** Yes (`customer`)
-* **Purpose:** Lists bookings for the logged-in customer.
+* **Purpose:** Lists bookings for the logged-in customer, including the primary venue image URL when one is available.
 
 ### 8.3 Get Owner Venue Bookings
 * **Method:** `GET`
@@ -304,3 +325,74 @@ This document provides a comprehensive technical specification of all backend RE
 * **Route:** `/api/admin/users` / `/api/admin/users/<id>/status`
 * **Auth Required:** Yes (`admin`)
 * **Purpose:** Fetches all users and manages account status (`active` | `inactive`).
+
+---
+
+## 13. Venue Image Module
+
+Detailed configuration, validation rules and operational guidance:
+[`image-management.md`](./image-management.md).
+
+### 13.1 Image Storage Configuration
+* **Method:** `GET`
+* **Route:** `/api/venues/storage/config`
+* **Auth Required:** No
+* **Purpose:** Returns non-secret upload settings: `enabled`, accepted MIME types, max upload bytes, max images per venue. When ImageKit is blank, `enabled=false` and `reason=not_configured`.
+
+### 13.2 List Venue Images
+* **Method:** `GET`
+* **Route:** `/api/venues/<venue_id>/images`
+* **Auth Required:** Optional
+* **Purpose:** Public callers receive approved images only. Owners/admins receive all statuses (pending, approved, rejected) for management.
+
+### 13.3 Request Upload Authorization
+* **Method:** `POST`
+* **Route:** `/api/venues/<venue_id>/images/auth`
+* **Auth Required:** Yes (`venue_owner` owning the venue, or `admin`)
+* **Body:** `{ "files": [{ "filename", "content_type", "size" }], "replace_image_id": optional }`
+* **Purpose:** Validates declared metadata, verifies the gallery cap, creates a 30-minute upload session and returns a signed ImageKit token/folder plus a server-chosen file name. `replace_image_id` allows a replacement at the 10-image cap.
+
+### 13.4 Finalize Upload
+* **Method:** `POST`
+* **Route:** `/api/venues/<venue_id>/images/finalize`
+* **Auth Required:** Yes (same owner/admin rules)
+* **Body:** `{ "upload_session_id", "file_id", "make_primary", "replace_image_id", "caption" }`
+* **Purpose:** Re-fetches provider metadata, downloads and validates the actual bytes with Pillow, verifies the session folder/name, then writes MySQL metadata. Owner uploads are `pending`; admin uploads are `approved`.
+
+### 13.5 Set Primary Image
+* **Method:** `PATCH`
+* **Route:** `/api/venues/<venue_id>/images/<image_id>/primary`
+* **Auth Required:** Yes (`venue_owner` owning the venue, or `admin`)
+* **Purpose:** Sets the venue cover. The database enforces at most one primary image per venue.
+
+### 13.6 Reorder Gallery
+* **Method:** `PATCH`
+* **Route:** `/api/venues/<venue_id>/images/reorder`
+* **Auth Required:** Yes (same rules)
+* **Body:** `{ "image_ids": [3, 1, 2] }` — must include every venue image exactly once.
+
+### 13.7 Delete Image
+* **Method:** `DELETE`
+* **Route:** `/api/venues/<venue_id>/images/<image_id>`
+* **Auth Required:** Yes (same rules)
+* **Purpose:** Deletes the row and the provider/local asset. Failed remote deletions are recorded in `image_cleanup_queue`.
+
+### 13.8 Admin Image List
+* **Method:** `GET`
+* **Route:** `/api/admin/venues/<venue_id>/images`
+* **Auth Required:** Yes (`admin`)
+* **Purpose:** Lists all images with status counts for moderation.
+
+### 13.9 Moderate Image
+* **Method:** `PATCH`
+* **Route:** `/api/admin/venues/<venue_id>/images/<image_id>/moderation`
+* **Auth Required:** Yes (`admin`)
+* **Body:** `{ "status": "approved" | "rejected", "note": optional }`
+* **Purpose:** Approves/rejects a photo. Only approved photos appear publicly; rejecting the current primary promotes the next approved image.
+
+### 13.10 Legacy Local Upload
+* **Method:** `POST`
+* **Route:** `/api/venues/<venue_id>/images`
+* **Auth Required:** Yes (same owner/admin rules)
+* **Body:** `multipart/form-data` with `images` files
+* **Purpose:** Development/local-storage fallback retained for existing installations. Production uses the ImageKit auth → direct upload → finalize flow.

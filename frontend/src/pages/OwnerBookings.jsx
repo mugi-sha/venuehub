@@ -2,6 +2,28 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../services/api';
 import { isLoggedIn, getUser, logout } from '../utils/auth';
+import { formatRwf } from '../utils/format';
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  BuildingIcon,
+  CalendarIcon,
+  CheckIcon,
+  ClockIcon,
+  EyeIcon,
+  GridIcon,
+  MapPinIcon,
+  MenuIcon,
+  PhoneIcon,
+  PlusIcon,
+  ReceiptIcon,
+  RefreshIcon,
+  UserIcon,
+  UsersIcon,
+  XIcon,
+} from '../components/Icons';
+import './Dashboard.css';
+import './AccountShared.css';
 import './OwnerBookings.css';
 
 const OwnerBookings = () => {
@@ -31,6 +53,7 @@ const OwnerBookings = () => {
   const [detailsData, setDetailsData] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState('');
+  const [actionBusyId, setActionBusyId] = useState(null);
 
   // UI State
   const [toastNotice, setToastNotice] = useState({ type: '', text: '' });
@@ -136,6 +159,33 @@ const OwnerBookings = () => {
     setDetailsError('');
   };
 
+  const triggerToast = (type, text) => {
+    setToastNotice({ type, text });
+    window.setTimeout(() => setToastNotice({ type: '', text: '' }), 3200);
+  };
+
+  const runBookingAction = async (bookingId, action) => {
+    const label = action === 'complete' ? 'complete' : 'cancel';
+    const reason = action === 'cancel' ? window.prompt('Cancellation reason (optional):', '') : null;
+    if (action === 'cancel' && reason === null) return;
+    setActionBusyId(bookingId);
+    try {
+      const res = await api.post(`/bookings/${bookingId}/${action}`, action === 'cancel' ? { reason: (reason || '').trim() } : {});
+      if (res.data?.status === 'success') {
+        const nextStatus = res.data?.data?.status || (action === 'complete' ? 'completed' : 'cancelled');
+        setBookings(prev => prev.map(b => b.id === bookingId ? { ...b, status: nextStatus } : b));
+        setDetailsData(prev => (prev && prev.id === bookingId ? { ...prev, status: nextStatus } : prev));
+        triggerToast('success', res.data?.message || `Booking ${label}d.`);
+      } else {
+        triggerToast('warning', res.data?.message || `Failed to ${label} booking.`);
+      }
+    } catch (err) {
+      triggerToast('warning', err.response?.data?.message || `Failed to ${label} booking.`);
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
   const handleLogout = () => {
     logout();
     navigate('/', { replace: true });
@@ -155,9 +205,8 @@ const OwnerBookings = () => {
   });
 
   const formatCurrency = (amount) => {
-    return amount != null && amount >= 0 
-      ? `₹${Number(amount).toLocaleString('en-IN')}` 
-      : '₹0';
+    const value = Number(amount);
+    return Number.isFinite(value) && value >= 0 ? formatRwf(value) : formatRwf(0);
   };
 
   const getStatusBadgeClass = (status) => {
@@ -200,7 +249,8 @@ const OwnerBookings = () => {
           className="dashboard-mobile-toggle"
           onClick={() => setSidebarMobileOpen(!sidebarMobileOpen)}
         >
-          {sidebarMobileOpen ? '✕ Close Sidebar' : '☰ Dashboard Menu'}
+          {sidebarMobileOpen ? <XIcon size={15} /> : <MenuIcon size={15} />}
+          {sidebarMobileOpen ? ' Close sidebar' : ' Dashboard menu'}
         </button>
 
         {/* 1. Sidebar Navigation */}
@@ -211,7 +261,7 @@ const OwnerBookings = () => {
             </div>
             <div className="profile-info">
               <h3 className="profile-name">{currentUser.full_name}</h3>
-              <span className="profile-role-badge">Venue Owner</span>
+              <span className="profile-role-badge">Venue owner</span>
             </div>
           </div>
 
@@ -219,22 +269,22 @@ const OwnerBookings = () => {
             <ul>
               <li>
                 <Link to="/owner/dashboard" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  📊 Overview
+                  <GridIcon size={16} /> Overview
                 </Link>
               </li>
               <li>
                 <Link to="/owner/venues" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  🏰 My Venues ({venues.length})
+                  <BuildingIcon size={16} /> My venues ({venues.length})
                 </Link>
               </li>
               <li>
                 <Link to="/owner/quotations" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  📝 Quotation Requests
+                  <ReceiptIcon size={16} /> Quotation requests
                 </Link>
               </li>
               <li>
                 <button type="button" className="sidebar-link active">
-                  📅 Bookings ({bookings.length})
+                  <CalendarIcon size={16} /> Bookings ({bookings.length})
                 </button>
               </li>
             </ul>
@@ -254,11 +304,11 @@ const OwnerBookings = () => {
           <div className="glass-card page-header-card">
             <div className="header-top-row">
               <Link to="/owner/dashboard" className="back-link">
-                ← Back to Owner Dashboard
+                <ArrowLeftIcon size={14} /> Back to owner dashboard
               </Link>
             </div>
             <h1 className="page-header-title">
-              Venue <span className="gradient-text">Bookings Management</span>
+              Venue <span className="gradient-text">bookings</span>
             </h1>
             <p className="page-header-subtitle">
               Monitor incoming confirmed venue bookings, track upcoming event dates, and view itemized customer line items.
@@ -268,14 +318,15 @@ const OwnerBookings = () => {
           {/* Error Banner */}
           {errorMessage && (
             <div className="glass-card filter-validation-error" style={{ marginBottom: '1.5rem' }}>
-              ⚠️ {errorMessage}
+              <AlertTriangleIcon size={16} />
+              <span>{errorMessage}</span>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={fetchOwnerBookings}
                 style={{ marginLeft: '1rem' }}
               >
-                🔄 Retry
+                <RefreshIcon size={13} /> Retry
               </button>
             </div>
           )}
@@ -283,8 +334,8 @@ const OwnerBookings = () => {
           {/* 3. Upcoming Bookings Highlight Section */}
           <section className="glass-card dashboard-section upcoming-section">
             <div className="section-header-row">
-              <h2 className="dashboard-section-title">✨ Upcoming Venue Events</h2>
-              <span className="count-tag">{upcomingBookings.length} Upcoming</span>
+              <h2 className="dashboard-section-title">Upcoming venue events</h2>
+              <span className="count-tag">{upcomingBookings.length} upcoming</span>
             </div>
 
             {loading ? (
@@ -296,26 +347,34 @@ const OwnerBookings = () => {
                 {upcomingBookings.map(b => (
                   <div key={b.id} className="glass-card upcoming-card-item">
                     <div className="ucard-header">
-                      <span className="ucard-badge">🏰 {b.venue_name}</span>
+                      <span className="ucard-badge">
+                        <BuildingIcon size={12} /> {b.venue_name}
+                      </span>
                       <span className={`status-pill ${getStatusBadgeClass(b.status)}`}>
-                        ● {getStatusLabel(b.status)}
+                        {getStatusLabel(b.status)}
                       </span>
                     </div>
 
                     <h3 className="ucard-title">{b.customer_name || `Customer #${b.customer_id}`}</h3>
-                    <p className="ucard-location">📞 {b.customer_phone || 'Phone N/A'}</p>
+                    <p className="ucard-location">
+                      <PhoneIcon size={12} /> {b.customer_phone || 'Phone not provided'}
+                    </p>
 
                     <div className="ucard-meta-grid">
                       <div className="umeta-item">
-                        <span className="umeta-label">Event Date</span>
-                        <span className="umeta-val">📅 {b.event_date}</span>
+                        <span className="umeta-label">Event date</span>
+                        <span className="umeta-val">
+                          <CalendarIcon size={12} /> {b.event_date}
+                        </span>
                       </div>
                       <div className="umeta-item">
-                        <span className="umeta-label">Guest Count</span>
-                        <span className="umeta-val">👥 {b.guest_count} Guests</span>
+                        <span className="umeta-label">Guest count</span>
+                        <span className="umeta-val">
+                          <UsersIcon size={12} /> {b.guest_count} guests
+                        </span>
                       </div>
                       <div className="umeta-item">
-                        <span className="umeta-label">Total Amount</span>
+                        <span className="umeta-label">Total amount</span>
                         <span className="umeta-val price-val">{formatCurrency(b.total_amount)}</span>
                       </div>
                     </div>
@@ -326,16 +385,39 @@ const OwnerBookings = () => {
                         className="btn btn-secondary btn-block"
                         onClick={() => handleOpenDetails(b.id)}
                       >
-                        🔍 View Booking Details
+                        <EyeIcon size={14} /> View booking details
                       </button>
+                      {b.status === 'confirmed' && (
+                        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            disabled={actionBusyId === b.id}
+                            onClick={() => runBookingAction(b.id, 'complete')}
+                          >
+                            Mark complete
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            style={{ borderColor: '#f87171', color: '#fca5a5' }}
+                            disabled={actionBusyId === b.id}
+                            onClick={() => runBookingAction(b.id, 'cancel')}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
               <div className="dashboard-empty-state" style={{ padding: '2rem 1rem' }}>
-                <div className="empty-state-icon">📅</div>
-                <h3 className="empty-state-title">No Upcoming Events Scheduled</h3>
+                <div className="empty-state-icon">
+                  <CalendarIcon size={24} />
+                </div>
+                <h3 className="empty-state-title">No upcoming events scheduled</h3>
                 <p className="empty-state-text">
                   You have no upcoming event bookings across your venues. Incoming customer bookings will appear here.
                 </p>
@@ -351,7 +433,7 @@ const OwnerBookings = () => {
                 className={`filter-tab-btn ${statusFilter === 'all' ? 'active' : ''}`}
                 onClick={() => setStatusFilter('all')}
               >
-                All Bookings ({bookings.length})
+                All bookings ({bookings.length})
               </button>
               <button
                 type="button"
@@ -389,38 +471,48 @@ const OwnerBookings = () => {
                 <div key={b.id} className="glass-card booking-full-card">
                   <div className="bcard-header">
                     <div className="bcard-title-group">
-                      <span className="bcard-icon">🏰</span>
+                      <span className="bcard-icon">
+                        <BuildingIcon size={22} />
+                      </span>
                       <div>
                         <h3 className="bcard-venue-name">{b.venue_name}</h3>
-                        <span className="bcard-location">📍 {b.venue_city} • Booking #{b.id}</span>
+                        <span className="bcard-location">
+                          <MapPinIcon size={12} /> {b.venue_city} - Booking #{b.id}
+                        </span>
                       </div>
                     </div>
 
                     <div className="bcard-status-box">
                       <span className={`status-pill ${getStatusBadgeClass(b.status)}`}>
-                        ● {getStatusLabel(b.status)}
+                        {getStatusLabel(b.status)}
                       </span>
                     </div>
                   </div>
 
                   <div className="bcard-body-grid">
                     <div className="bspec-item">
-                      <span className="bspec-label">Customer Name</span>
-                      <span className="bspec-val">👤 {b.customer_name || `User #${b.customer_id}`}</span>
+                      <span className="bspec-label">Customer name</span>
+                      <span className="bspec-val">
+                        <UserIcon size={12} /> {b.customer_name || `User #${b.customer_id}`}
+                      </span>
                     </div>
 
                     <div className="bspec-item">
-                      <span className="bspec-label">Event Date</span>
-                      <span className="bspec-val">📅 {b.event_date}</span>
+                      <span className="bspec-label">Event date</span>
+                      <span className="bspec-val">
+                        <CalendarIcon size={12} /> {b.event_date}
+                      </span>
                     </div>
 
                     <div className="bspec-item">
-                      <span className="bspec-label">Guest Count</span>
-                      <span className="bspec-val">👥 {b.guest_count} Guests</span>
+                      <span className="bspec-label">Guest count</span>
+                      <span className="bspec-val">
+                        <UsersIcon size={12} /> {b.guest_count} guests
+                      </span>
                     </div>
 
                     <div className="bspec-item">
-                      <span className="bspec-label">Total Amount</span>
+                      <span className="bspec-label">Total amount</span>
                       <span className="bspec-val price-val">{formatCurrency(b.total_amount)}</span>
                     </div>
                   </div>
@@ -431,7 +523,7 @@ const OwnerBookings = () => {
                       className="btn btn-secondary"
                       onClick={() => handleOpenDetails(b.id)}
                     >
-                      🔍 View Booking & Quotation Details
+                      <EyeIcon size={14} /> View booking &amp; quotation details
                     </button>
                     {b.quotation_id && (
                       <span className="bcard-quote-tag">
@@ -444,9 +536,11 @@ const OwnerBookings = () => {
             </div>
           ) : (
             <div className="glass-card empty-quotations-card">
-              <div className="empty-qicon">📅</div>
+              <div className="empty-qicon">
+                <CalendarIcon size={24} />
+              </div>
               <h3 className="empty-qtitle">
-                {venues.length === 0 ? 'No Venues Listed' : 'No Bookings Found'}
+                {venues.length === 0 ? 'No venues listed' : 'No bookings found'}
               </h3>
               <p className="empty-qtext">
                 {venues.length === 0 
@@ -455,7 +549,7 @@ const OwnerBookings = () => {
               </p>
               {venues.length === 0 && (
                 <Link to="/owner/venues" className="btn btn-primary" style={{ marginTop: '0.5rem' }}>
-                  ➕ Manage My Venues
+                  <PlusIcon size={14} /> Manage my venues
                 </Link>
               )}
             </div>
@@ -471,7 +565,7 @@ const OwnerBookings = () => {
             <div className="modal-header">
               <div>
                 <h2 className="modal-title">
-                  Booking Details #{selectedBookingId}
+                  Booking details #{selectedBookingId}
                 </h2>
                 {detailsData && (
                   <span className="modal-subtitle-venue">
@@ -480,7 +574,7 @@ const OwnerBookings = () => {
                 )}
               </div>
               <button type="button" className="modal-close-btn" onClick={handleCloseDetails}>
-                ✕
+                <XIcon size={16} />
               </button>
             </div>
 
@@ -491,7 +585,7 @@ const OwnerBookings = () => {
               </div>
             ) : detailsError ? (
               <div className="filter-validation-error">
-                ⚠️ {detailsError}
+                <AlertTriangleIcon size={15} /> {detailsError}
               </div>
             ) : detailsData ? (
               <div className="qdetails-body">
@@ -520,7 +614,7 @@ const OwnerBookings = () => {
                   <div className="qmeta-item">
                     <span className="qmeta-label">Booking Status</span>
                     <span className={`status-pill ${getStatusBadgeClass(detailsData.status)}`}>
-                      ● {getStatusLabel(detailsData.status)}
+                      {getStatusLabel(detailsData.status)}
                     </span>
                   </div>
                 </div>
@@ -533,19 +627,19 @@ const OwnerBookings = () => {
                       <table className="pricing-table">
                         <thead>
                           <tr>
-                            <th>Item Description</th>
-                            <th>Unit Price</th>
+                            <th>Item description</th>
+                            <th>Unit price</th>
                             <th>Qty</th>
-                            <th>Total Price</th>
+                            <th>Total price</th>
                           </tr>
                         </thead>
                         <tbody>
                           {detailsData.items.map((item) => (
                             <tr key={item.id}>
                               <td>{item.item_name}</td>
-                              <td>₹{Number(item.unit_price).toLocaleString('en-IN')}</td>
+                              <td>{formatCurrency(item.unit_price)}</td>
                               <td>{item.quantity}</td>
-                              <td className="price-cell">₹{Number(item.total_price).toLocaleString('en-IN')}</td>
+                              <td className="price-cell">{formatCurrency(item.total_price)}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -560,7 +654,7 @@ const OwnerBookings = () => {
 
                 {/* Authoritative Total Box */}
                 <div className="qdetails-total-box">
-                  <span className="total-box-label">Booking Total Amount:</span>
+                  <span className="total-box-label">Booking total amount</span>
                   <span className="total-box-val">{formatCurrency(detailsData.total_amount)}</span>
                 </div>
 

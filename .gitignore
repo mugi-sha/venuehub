@@ -21,13 +21,9 @@ frontend/.npm
 frontend/.eslintcache
 
 # Python / Flask (Backend)
-backend/__pycache__/
-backend/*/__pycache__/
-backend/*/*/__pycache__/
-backend/*.pyc
-backend/*.pyo
-backend/*.pyd
-backend/.pytest_cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
 backend/venv/
 backend/.venv/
 backend/env/

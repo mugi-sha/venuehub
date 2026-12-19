@@ -2,6 +2,33 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../services/api';
 import { isLoggedIn, getUser, logout } from '../utils/auth';
+import { formatRwf } from '../utils/format';
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  BuildingIcon,
+  CalendarCheckIcon,
+  CalendarIcon,
+  CheckIcon,
+  ClockIcon,
+  EyeIcon,
+  FileTextIcon,
+  GridIcon,
+  InfoIcon,
+  MapPinIcon,
+  MenuIcon,
+  PhoneIcon,
+  PlusIcon,
+  ReceiptIcon,
+  RefreshIcon,
+  StarIcon,
+  TagIcon,
+  UserIcon,
+  UsersIcon,
+  XIcon,
+} from '../components/Icons';
+import './Dashboard.css';
+import './AccountShared.css';
 import './OwnerQuotations.css';
 
 const OwnerQuotations = () => {
@@ -124,9 +151,8 @@ const OwnerQuotations = () => {
   };
 
   const formatCurrency = (amount) => {
-    return amount != null && amount >= 0 
-      ? `₹${Number(amount).toLocaleString('en-IN')}` 
-      : '₹0';
+    const value = Number(amount);
+    return Number.isFinite(value) && value >= 0 ? formatRwf(value) : formatRwf(0);
   };
 
   const getStatusBadgeClass = (status) => {
@@ -301,7 +327,7 @@ const OwnerQuotations = () => {
     try {
       const res = await api.post(`/quotations/${selectedQuotation.id}/quote`, payload);
       if (res.data && res.data.status === 'success') {
-        triggerToast('success', '✨ Quotation response submitted successfully! Customer notified.');
+        triggerToast('success', 'Quotation response submitted successfully. The customer has been notified.');
         handleCloseBuilderModal();
         fetchOwnerQuotationsData();
       } else {
@@ -362,7 +388,8 @@ const OwnerQuotations = () => {
           className="dashboard-mobile-toggle"
           onClick={() => setSidebarMobileOpen(!sidebarMobileOpen)}
         >
-          {sidebarMobileOpen ? '✕ Close Menu' : '☰ Owner Navigation'}
+          {sidebarMobileOpen ? <XIcon size={15} /> : <MenuIcon size={15} />}
+          {sidebarMobileOpen ? ' Close menu' : ' Owner navigation'}
         </button>
 
         {/* 1. Sidebar */}
@@ -381,32 +408,32 @@ const OwnerQuotations = () => {
             <ul>
               <li>
                 <Link to="/owner/dashboard" className="sidebar-link">
-                  📊 Overview Dashboard
+                  <GridIcon size={16} /> Overview dashboard
                 </Link>
               </li>
               <li>
                 <Link to="/owner/venues" className="sidebar-link">
-                  🏰 My Venues ({ownerVenues.length})
+                  <BuildingIcon size={16} /> My venues ({ownerVenues.length})
                 </Link>
               </li>
               <li>
                 <button type="button" className="sidebar-link active">
-                  📝 Quotation Requests ({countPending})
+                  <ReceiptIcon size={16} /> Quotation requests ({countPending})
                 </button>
               </li>
               <li>
                 <Link to="/owner/dashboard" className="sidebar-link">
-                  📅 Bookings
+                  <CalendarIcon size={16} /> Bookings
                 </Link>
               </li>
               <li>
                 <Link to="/owner/venues" className="sidebar-link">
-                  🗓️ Availability
+                  <CalendarCheckIcon size={16} /> Availability
                 </Link>
               </li>
               <li>
                 <Link to="/owner/dashboard" className="sidebar-link">
-                  ⭐ Reviews
+                  <StarIcon size={16} /> Reviews
                 </Link>
               </li>
             </ul>
@@ -427,11 +454,11 @@ const OwnerQuotations = () => {
             <div>
               <div className="header-top-row">
                 <Link to="/owner/dashboard" className="back-link">
-                  ← Back to Owner Dashboard
+                  <ArrowLeftIcon size={14} /> Back to owner dashboard
                 </Link>
               </div>
               <h1 className="page-header-title">
-                Quotation <span className="gradient-text">Requests</span>
+                Quotation <span className="gradient-text">requests</span>
               </h1>
               <p className="page-header-subtitle">
                 Review incoming client event requirements, inspect event date availability, and build itemized custom price quotes.
@@ -442,14 +469,15 @@ const OwnerQuotations = () => {
           {/* Error Banner */}
           {errorMessage && (
             <div className="glass-card filter-validation-error" style={{ marginBottom: '1.5rem' }}>
-              ⚠️ {errorMessage}
+              <AlertTriangleIcon size={16} />
+              <span>{errorMessage}</span>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={fetchOwnerQuotationsData}
                 style={{ marginLeft: '1rem' }}
               >
-                🔄 Try Again
+                <RefreshIcon size={13} /> Try again
               </button>
             </div>
           )}
@@ -461,35 +489,35 @@ const OwnerQuotations = () => {
               className={`filter-btn ${activeFilter === 'all' ? 'active' : ''}`}
               onClick={() => setActiveFilter('all')}
             >
-              All Requests ({allQuotations.length})
+              All requests ({allQuotations.length})
             </button>
             <button
               type="button"
               className={`filter-btn ${activeFilter === 'pending' ? 'active' : ''}`}
               onClick={() => setActiveFilter('pending')}
             >
-              ⏳ Pending ({countPending})
+              <ClockIcon size={14} /> Pending ({countPending})
             </button>
             <button
               type="button"
               className={`filter-btn ${activeFilter === 'quoted' ? 'active' : ''}`}
               onClick={() => setActiveFilter('quoted')}
             >
-              📝 Quoted ({countQuoted})
+              <FileTextIcon size={14} /> Quoted ({countQuoted})
             </button>
             <button
               type="button"
               className={`filter-btn ${activeFilter === 'accepted' ? 'active' : ''}`}
               onClick={() => setActiveFilter('accepted')}
             >
-              ✅ Accepted ({countAccepted})
+              <CheckIcon size={14} /> Accepted ({countAccepted})
             </button>
             <button
               type="button"
               className={`filter-btn ${activeFilter === 'rejected' ? 'active' : ''}`}
               onClick={() => setActiveFilter('rejected')}
             >
-              ❌ Rejected ({countRejected})
+              <XIcon size={14} /> Rejected ({countRejected})
             </button>
             {countExpired > 0 && (
               <button
@@ -497,7 +525,7 @@ const OwnerQuotations = () => {
                 className={`filter-btn ${activeFilter === 'expired' ? 'active' : ''}`}
                 onClick={() => setActiveFilter('expired')}
               >
-                ⏰ Expired ({countExpired})
+                <AlertTriangleIcon size={14} /> Expired ({countExpired})
               </button>
             )}
           </div>
@@ -515,20 +543,22 @@ const OwnerQuotations = () => {
                   
                   <div className="oqcard-header">
                     <div className="oqcard-title-group">
-                      <span className="oqcard-icon">📝</span>
+                      <span className="oqcard-icon">
+                        <FileTextIcon size={22} />
+                      </span>
                       <div>
                         <h3 className="oqcard-title">
                           {q.venue_name || `Venue #${q.venue_id}`}
                         </h3>
                         <span className="oqcard-subtext">
-                          Quotation Request #{q.id} • {q.venue_city || 'City'}
+                          <MapPinIcon size={12} /> Request #{q.id} - {q.venue_city || 'City not provided'}
                         </span>
                       </div>
                     </div>
 
                     <div className="oqcard-badges">
                       <span className={`status-pill ${getStatusBadgeClass(q.status)}`}>
-                        ● {q.status.toUpperCase()}
+                        {q.status.toUpperCase()}
                       </span>
                     </div>
                   </div>
@@ -538,36 +568,44 @@ const OwnerQuotations = () => {
                       <span className="oqspec-label">Customer</span>
                       <span className="oqspec-val">{q.customer_name || 'Verified Customer'}</span>
                       {q.customer_phone && (
-                        <span className="oqspec-sub">📞 {q.customer_phone}</span>
+                        <span className="oqspec-sub">
+                          <PhoneIcon size={12} /> {q.customer_phone}
+                        </span>
                       )}
                     </div>
 
                     <div className="oqspec-box">
                       <span className="oqspec-label">Event Type</span>
-                      <span className="oqspec-val">🎉 {q.event_type_name || 'Event'}</span>
+                      <span className="oqspec-val">
+                        <TagIcon size={12} /> {q.event_type_name || 'Event'}
+                      </span>
                     </div>
 
                     <div className="oqspec-box">
                       <span className="oqspec-label">Planned Event Date</span>
-                      <span className="oqspec-val font-gold">📅 {q.event_date}</span>
+                      <span className="oqspec-val font-gold">
+                        <CalendarIcon size={12} /> {q.event_date}
+                      </span>
                     </div>
 
                     <div className="oqspec-box">
                       <span className="oqspec-label">Guest Count</span>
-                      <span className="oqspec-val">👥 {q.guest_count} Guests</span>
+                      <span className="oqspec-val">
+                        <UsersIcon size={12} /> {q.guest_count} guests
+                      </span>
                     </div>
                   </div>
 
                   {q.message && (
                     <div className="oqcard-message-box">
-                      <span className="msg-label">Customer Requirement Message:</span>
+                      <span className="msg-label">Customer requirement message</span>
                       <p className="msg-text">"{q.message}"</p>
                     </div>
                   )}
 
                   {q.total_amount != null && q.total_amount > 0 && (
                     <div className="oqcard-total-strip">
-                      <span>Quoted Total Amount:</span>
+                      <span>Quoted total amount</span>
                       <strong className="quoted-price">{formatCurrency(q.total_amount)}</strong>
                     </div>
                   )}
@@ -578,7 +616,7 @@ const OwnerQuotations = () => {
                       className="btn btn-secondary btn-sm"
                       onClick={() => handleOpenDetailsModal(q)}
                     >
-                      🔍 Request Details & Availability
+                      <EyeIcon size={14} /> Request details
                     </button>
 
                     {q.status === 'pending' && (
@@ -587,7 +625,7 @@ const OwnerQuotations = () => {
                         className="btn btn-primary btn-sm"
                         onClick={() => handleOpenBuilderModal(q)}
                       >
-                        ⚡ Create Itemized Quotation
+                        <FileTextIcon size={14} /> Create itemized quote
                       </button>
                     )}
 
@@ -597,7 +635,7 @@ const OwnerQuotations = () => {
                         className="btn btn-secondary btn-sm"
                         onClick={() => handleOpenViewQuoteModal(q)}
                       >
-                        📄 View Itemized Quote
+                        <ReceiptIcon size={14} /> View itemized quote
                       </button>
                     )}
                   </div>
@@ -607,15 +645,17 @@ const OwnerQuotations = () => {
             </div>
           ) : (
             <div className="glass-card empty-quotations-card">
-              <div className="empty-qicon">📝</div>
-              <h3 className="empty-qtitle">No Quotation Requests Found</h3>
+              <div className="empty-qicon">
+                <ReceiptIcon size={24} />
+              </div>
+              <h3 className="empty-qtitle">No quotation requests found</h3>
               <p className="empty-qtext">
                 {activeFilter !== 'all' 
                   ? `There are no quotation requests matching status "${activeFilter}".`
-                  : "When customers request custom quotes for your venue, they will appear here for your review and response."}
+                  : 'When customers request custom quotes for your venue, they will appear here for your review and response.'}
               </p>
               <Link to="/owner/venues" className="btn btn-primary" style={{ marginTop: '0.75rem' }}>
-                Manage My Venues
+                <BuildingIcon size={14} /> Manage my venues
               </Link>
             </div>
           )}
@@ -630,21 +670,23 @@ const OwnerQuotations = () => {
             <div className="modal-header">
               <div>
                 <h2 className="modal-title">
-                  📋 Request Details: <span className="gradient-text">#{selectedQuotation.id}</span>
+                  Request details: <span className="gradient-text">#{selectedQuotation.id}</span>
                 </h2>
                 <span className="modal-subtitle-venue">
                   Customer requirements and event date availability context.
                 </span>
               </div>
               <button type="button" className="modal-close-btn" onClick={handleCloseDetailsModal}>
-                ✕
+                <XIcon size={16} />
               </button>
             </div>
 
             <div className="venue-form-body">
               {/* Customer Request Details Section */}
               <div className="request-section-box">
-                <h4 className="req-subheading">👤 Customer Request Parameters</h4>
+                <h4 className="req-subheading">
+                  <UserIcon size={16} /> Customer request parameters
+                </h4>
                 
                 <div className="req-details-grid">
                   <div className="req-detail-item">
@@ -653,31 +695,39 @@ const OwnerQuotations = () => {
                   </div>
                   {selectedQuotation.customer_phone && (
                     <div className="req-detail-item">
-                      <span className="rlabel">Phone Contact</span>
-                      <span className="rval">📞 {selectedQuotation.customer_phone}</span>
+                      <span className="rlabel">Phone contact</span>
+                      <span className="rval">
+                        <PhoneIcon size={12} /> {selectedQuotation.customer_phone}
+                      </span>
                     </div>
                   )}
                   <div className="req-detail-item">
-                    <span className="rlabel">Target Venue</span>
+                    <span className="rlabel">Target venue</span>
                     <span className="rval">{selectedQuotation.venue_name}</span>
                   </div>
                   <div className="req-detail-item">
-                    <span className="rlabel">Event Type</span>
-                    <span className="rval">🎉 {selectedQuotation.event_type_name}</span>
+                    <span className="rlabel">Event type</span>
+                    <span className="rval">
+                      <TagIcon size={12} /> {selectedQuotation.event_type_name}
+                    </span>
                   </div>
                   <div className="req-detail-item">
-                    <span className="rlabel">Event Date</span>
-                    <span className="rval font-gold">📅 {selectedQuotation.event_date}</span>
+                    <span className="rlabel">Event date</span>
+                    <span className="rval font-gold">
+                      <CalendarIcon size={12} /> {selectedQuotation.event_date}
+                    </span>
                   </div>
                   <div className="req-detail-item">
-                    <span className="rlabel">Expected Guests</span>
-                    <span className="rval">👥 {selectedQuotation.guest_count} Guests</span>
+                    <span className="rlabel">Expected guests</span>
+                    <span className="rval">
+                      <UsersIcon size={12} /> {selectedQuotation.guest_count} guests
+                    </span>
                   </div>
                 </div>
 
                 {selectedQuotation.message && (
                   <div className="req-message-full">
-                    <span className="rlabel">Customer Special Instructions:</span>
+                    <span className="rlabel">Customer special instructions</span>
                     <p>"{selectedQuotation.message}"</p>
                   </div>
                 )}
@@ -685,7 +735,9 @@ const OwnerQuotations = () => {
 
               {/* Event Date Availability Context */}
               <div className="avail-context-box" style={{ marginTop: '1.25rem' }}>
-                <h4 className="req-subheading">🗓️ Event Date Availability Context</h4>
+                <h4 className="req-subheading">
+                  <CalendarIcon size={16} /> Event date availability
+                </h4>
                 
                 {dateAvailLoading ? (
                   <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Checking date availability...</p>
@@ -698,13 +750,13 @@ const OwnerQuotations = () => {
                       dateAvailability.status === 'booked' ? 'badge-danger' :
                       dateAvailability.status === 'blocked' ? 'badge-warning' : 'badge-success'
                     }`}>
-                      ● {dateAvailability.status.toUpperCase()}
+                      {dateAvailability.status.toUpperCase()}
                     </span>
                   </div>
                 ) : null}
 
                 <p className="avail-disclaimer-note">
-                  ℹ️ <strong>Note:</strong> Date availability context is informational only. Submitting a quotation response does NOT automatically change or lock date availability.
+                  <InfoIcon size={14} /> <strong>Note:</strong> Date availability context is informational only. Submitting a quotation response does NOT automatically change or lock date availability.
                 </p>
               </div>
 
@@ -724,7 +776,7 @@ const OwnerQuotations = () => {
                     handleOpenBuilderModal(selectedQuotation);
                   }}
                 >
-                  ⚡ Create Quotation
+                  <FileTextIcon size={14} /> Create quotation
                 </button>
               )}
             </div>
@@ -740,14 +792,14 @@ const OwnerQuotations = () => {
             <div className="modal-header">
               <div>
                 <h2 className="modal-title">
-                  ⚡ Build Custom Quotation for Request <span className="gradient-text">#{selectedQuotation.id}</span>
+                  Build custom quotation <span className="gradient-text">#{selectedQuotation.id}</span>
                 </h2>
                 <span className="modal-subtitle-venue">
                   Itemize rental fees, dining packages, and decoration charges for {selectedQuotation.customer_name}.
                 </span>
               </div>
               <button type="button" className="modal-close-btn" onClick={handleCloseBuilderModal}>
-                ✕
+                <XIcon size={16} />
               </button>
             </div>
 
@@ -755,14 +807,16 @@ const OwnerQuotations = () => {
               <div className="venue-form-body">
                 {builderError && (
                   <div className="filter-validation-error" style={{ marginBottom: '1.2rem' }}>
-                    ⚠️ {builderError}
+                    <AlertTriangleIcon size={15} /> {builderError}
                   </div>
                 )}
 
                 {/* Optional Pricing Template Importer */}
                 {venuePricingTemplates.length > 0 && (
                   <div className="template-importer-box" style={{ marginBottom: '1.25rem' }}>
-                    <span className="importer-label">⚡ Quick Import Venue Pricing Packages:</span>
+                    <span className="importer-label">
+                      <PlusIcon size={13} /> Quick import venue pricing packages
+                    </span>
                     <div className="template-pills-row">
                       {venuePricingTemplates.map(tItem => (
                         <button
@@ -783,10 +837,10 @@ const OwnerQuotations = () => {
                   <table className="builder-table">
                     <thead>
                       <tr>
-                        <th style={{ width: '45%' }}>Item Name</th>
-                        <th style={{ width: '25%' }}>Unit Price (₹)</th>
+                        <th style={{ width: '45%' }}>Item name</th>
+                        <th style={{ width: '25%' }}>Unit price (RWF)</th>
                         <th style={{ width: '15%' }}>Qty</th>
-                        <th style={{ width: '15%', textAlign: 'right' }}>Total (₹)</th>
+                        <th style={{ width: '15%', textAlign: 'right' }}>Total (RWF)</th>
                         <th></th>
                       </tr>
                     </thead>
@@ -838,10 +892,10 @@ const OwnerQuotations = () => {
                                 type="button"
                                 className="btn-remove-row"
                                 onClick={() => handleRemoveItemRow(idx)}
-                                title="Remove Line Item"
+                                title="Remove line item"
                                 disabled={builderLoading}
                               >
-                                ✕
+                                <XIcon size={14} />
                               </button>
                             </td>
                           </tr>
@@ -858,13 +912,13 @@ const OwnerQuotations = () => {
                     onClick={handleAddItemRow}
                     disabled={builderLoading}
                   >
-                    ➕ Add Another Line Item
+                    <PlusIcon size={14} /> Add another line item
                   </button>
                 </div>
 
                 {/* Subtotal Preview Strip */}
                 <div className="builder-subtotal-strip" style={{ marginTop: '1.25rem' }}>
-                  <span>Estimated Total Amount:</span>
+                  <span>Estimated total amount</span>
                   <strong className="subtotal-amount">{formatCurrency(calculatedSubtotal)}</strong>
                 </div>
               </div>
@@ -898,14 +952,14 @@ const OwnerQuotations = () => {
             <div className="modal-header">
               <div>
                 <h2 className="modal-title">
-                  📄 Itemized Quotation: <span className="gradient-text">#{selectedQuotation.id}</span>
+                  Itemized quotation: <span className="gradient-text">#{selectedQuotation.id}</span>
                 </h2>
                 <span className="modal-subtitle-venue">
                   Submitted pricing breakdown for {selectedQuotation.customer_name}.
                 </span>
               </div>
               <button type="button" className="modal-close-btn" onClick={handleCloseViewQuoteModal}>
-                ✕
+                <XIcon size={16} />
               </button>
             </div>
 
@@ -920,15 +974,15 @@ const OwnerQuotations = () => {
                   <div className="quote-status-banner">
                     {selectedQuotation.status === 'accepted' ? (
                       <div className="status-accepted-banner">
-                        ✓ Accepted by Customer
+                        <CheckIcon size={15} /> Accepted by customer
                       </div>
                     ) : selectedQuotation.status === 'rejected' ? (
                       <div className="status-rejected-banner">
-                        ✕ Rejected by Customer
+                        <XIcon size={15} /> Rejected by customer
                       </div>
                     ) : (
                       <div className="status-quoted-banner">
-                        📝 Quoted — Awaiting Customer Response
+                        <FileTextIcon size={15} /> Quoted - awaiting customer response
                       </div>
                     )}
                   </div>
@@ -937,10 +991,10 @@ const OwnerQuotations = () => {
                     <table className="pricing-table">
                       <thead>
                         <tr>
-                          <th>Item Name</th>
-                          <th>Unit Price (₹)</th>
+                          <th>Item name</th>
+                          <th>Unit price (RWF)</th>
                           <th>Qty</th>
-                          <th style={{ textAlign: 'right' }}>Total (₹)</th>
+                          <th style={{ textAlign: 'right' }}>Total (RWF)</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -959,7 +1013,7 @@ const OwnerQuotations = () => {
                   </div>
 
                   <div className="authoritative-total-strip" style={{ marginTop: '1.25rem' }}>
-                    <span>Authoritative Total Amount:</span>
+                    <span>Authoritative total amount</span>
                     <strong className="grand-total-amount">
                       {formatCurrency(quoteDetailsData.quotation?.total_amount || selectedQuotation.total_amount)}
                     </strong>

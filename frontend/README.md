@@ -1,16 +1,39 @@
-# React + Vite
+# VenueHub Frontend (React + Vite)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 single-page application for VenueHub, built with Vite and Vanilla CSS.
 
-Currently, two official plugins are available:
+## Quick Start
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-## React Compiler
+The app starts at `http://127.0.0.1:5173`. It calls the Flask API at
+`http://127.0.0.1:5000/api` by default; override with `VITE_API_URL`.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Venue Images
 
-## Expanding the ESLint configuration
+* Owners manage photos in **My Venues → Manage → Photos**.
+* Admins moderate uploads in **Admin → Venues → Photos**.
+* Cloud uploads use `@imagekit/react` with a short-lived signature issued by
+  Flask. The private key never reaches the browser.
+* When ImageKit is not configured, development builds can fall back to the
+  legacy local upload endpoint; production shows a configuration notice.
+* Delivery helpers in `src/utils/media.js` apply ImageKit transforms only to
+  `*.ik.imagekit.io` URLs and leave local images untouched.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+See [`../docs/image-management.md`](../docs/image-management.md) for setup and
+troubleshooting.
+
+## Testing and Build
+
+```bash
+npm test
+npm run build
+```
+
+`npm test` runs Vitest + Testing Library. `npm run build` produces `dist/`.
+Targeted ESLint checks pass for the image components; the project-wide
+`npm run lint` still reports pre-existing React hook warnings in older pages.

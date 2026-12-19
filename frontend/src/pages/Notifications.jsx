@@ -3,6 +3,26 @@ import { useNavigate, Link } from 'react-router-dom';
 import api from '../services/api';
 import { isLoggedIn, getUser, logout } from '../utils/auth';
 import AdminSidebar from '../components/AdminSidebar';
+import CustomerShell from '../components/CustomerShell';
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  BellIcon,
+  BuildingIcon,
+  CalendarIcon,
+  CheckIcon,
+  ClockIcon,
+  EyeIcon,
+  GridIcon,
+  MenuIcon,
+  ReceiptIcon,
+  RefreshIcon,
+  StarIcon,
+  XIcon,
+} from '../components/Icons';
+import './Dashboard.css';
+import './AdminDashboard.css';
+import './AccountShared.css';
 import './Notifications.css';
 
 const Notifications = () => {
@@ -94,7 +114,7 @@ const Notifications = () => {
       const res = await api.put('/notifications/read-all');
       if (res.data && res.data.status === 'success') {
         setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
-        triggerToast('success', '✓ All notifications marked as read.');
+        triggerToast('success', 'All notifications marked as read.');
         window.dispatchEvent(new Event('notificationsUpdated'));
       } else {
         triggerToast('warning', res.data?.message || 'Failed to mark all as read.');
@@ -137,24 +157,28 @@ const Notifications = () => {
     
     if (text.includes('quotation') || text.includes('quote')) {
       const path = currentUser?.role === 'venue_owner' ? '/owner/quotations' : '/dashboard/quotations';
-      return { label: '📝 View Quotation', path };
+      return { label: 'View quotation', path, icon: ReceiptIcon };
     }
 
     if (text.includes('booking') || text.includes('reservation')) {
       const path = currentUser?.role === 'venue_owner' ? '/owner/bookings' : '/dashboard/bookings';
-      return { label: '📅 View Booking', path };
+      return { label: 'View booking', path, icon: CalendarIcon };
     }
 
     if (text.includes('review') || text.includes('rating')) {
-      if (currentUser?.role === 'admin') return { label: '⭐ View Reviews', path: '/admin/reviews' };
-      if (currentUser?.role === 'venue_owner') return { label: '🏰 View Venue', path: '/owner/venues' };
+      if (currentUser?.role === 'admin') {
+        return { label: 'View reviews', path: '/admin/reviews', icon: StarIcon };
+      }
+      if (currentUser?.role === 'venue_owner') {
+        return { label: 'View venue', path: '/owner/venues', icon: BuildingIcon };
+      }
     }
 
     return null;
   };
 
   return (
-    <div className="notifications-page">
+    <>
       {/* Toast Notice Banner */}
       {toastNotice.text && (
         <div className={`toast-notice toast-${toastNotice.type}`}>
@@ -186,14 +210,40 @@ const Notifications = () => {
             />
           </main>
         </div>
+      ) : currentUser.role === 'customer' ? (
+        <CustomerShell
+          active="notifications"
+          pageLabel="Notifications"
+          statusLabel={loading ? 'Syncing' : 'Up to date'}
+          counts={{ notifications: unreadCount }}
+          onRefresh={fetchNotifications}
+          refreshing={loading}
+        >
+          <NotificationsContent
+            notifications={notifications}
+            loading={loading}
+            errorMessage={errorMessage}
+            unreadCount={unreadCount}
+            markingAll={markingAll}
+            markingReadIds={markingReadIds}
+            handleMarkAllAsRead={handleMarkAllAsRead}
+            handleMarkAsRead={handleMarkAsRead}
+            handleContextualAction={handleContextualAction}
+            getContextualAction={getContextualAction}
+            fetchNotifications={fetchNotifications}
+            currentUser={currentUser}
+          />
+        </CustomerShell>
       ) : (
-        <div className="container dashboard-container">
+        <div className="notifications-page">
+          <div className="container dashboard-container">
           {/* Mobile Sidebar Toggle Button */}
           <button
             className="dashboard-mobile-toggle"
             onClick={() => setSidebarMobileOpen(!sidebarMobileOpen)}
           >
-            {sidebarMobileOpen ? '✕ Close Sidebar' : '☰ Dashboard Menu'}
+            {sidebarMobileOpen ? <XIcon size={15} /> : <MenuIcon size={15} />}
+            {sidebarMobileOpen ? ' Close sidebar' : ' Dashboard menu'}
           </button>
 
           {/* Sidebar Navigation for Customer / Owner */}
@@ -204,71 +254,37 @@ const Notifications = () => {
               </div>
               <div className="profile-info">
                 <h3 className="profile-name">{currentUser.full_name}</h3>
-                <span className="profile-role-badge">
-                  {currentUser.role === 'venue_owner' ? 'Venue Owner' : 'Customer'}
-                </span>
+                <span className="profile-role-badge">Venue owner</span>
               </div>
             </div>
 
             <nav className="sidebar-nav">
               <ul>
-                {currentUser.role === 'venue_owner' ? (
-                  <>
-                    <li>
-                      <Link to="/owner/dashboard" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                        📊 Overview
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/owner/venues" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                        🏰 My Venues
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/owner/quotations" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                        📝 Quotation Requests
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/owner/bookings" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                        📅 Bookings
-                      </Link>
-                    </li>
-                    <li>
-                      <button type="button" className="sidebar-link active">
-                        🔔 Notifications ({unreadCount})
-                      </button>
-                    </li>
-                  </>
-                ) : (
-                  <>
-                    <li>
-                      <Link to="/dashboard" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                        📊 Overview
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/dashboard/bookings" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                        📅 My Bookings
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/dashboard/quotations" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                        📝 My Quotations
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/dashboard/wishlist" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                        ❤️ Wishlist
-                      </Link>
-                    </li>
-                    <li>
-                      <button type="button" className="sidebar-link active">
-                        🔔 Notifications ({unreadCount})
-                      </button>
-                    </li>
-                  </>
-                )}
+                <li>
+                  <Link to="/owner/dashboard" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
+                    <GridIcon size={16} /> Overview
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/owner/venues" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
+                    <BuildingIcon size={16} /> My venues
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/owner/quotations" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
+                    <ReceiptIcon size={16} /> Quotation requests
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/owner/bookings" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
+                    <CalendarIcon size={16} /> Bookings
+                  </Link>
+                </li>
+                <li>
+                  <button type="button" className="sidebar-link active">
+                    <BellIcon size={16} /> Notifications ({unreadCount})
+                  </button>
+                </li>
               </ul>
             </nav>
 
@@ -296,9 +312,10 @@ const Notifications = () => {
               currentUser={currentUser}
             />
           </main>
+          </div>
         </div>
       )}
-    </div>
+    </>
   );
 };
 
@@ -327,7 +344,7 @@ const NotificationsContent = ({
       <div className="glass-card page-header-card">
         <div className="header-top-row">
           <Link to={backLinkPath} className="back-link">
-            ← Back to Dashboard
+            <ArrowLeftIcon size={14} /> Back to dashboard
           </Link>
         </div>
         <div className="notif-header-flex">
@@ -347,7 +364,13 @@ const NotificationsContent = ({
               onClick={handleMarkAllAsRead}
               disabled={markingAll}
             >
-              {markingAll ? 'Processing...' : '✓ Mark All as Read'}
+              {markingAll ? (
+                'Processing...'
+              ) : (
+                <>
+                  <CheckIcon size={14} /> Mark all as read
+                </>
+              )}
             </button>
           )}
         </div>
@@ -356,14 +379,15 @@ const NotificationsContent = ({
       {/* Error Banner */}
       {errorMessage && (
         <div className="glass-card filter-validation-error" style={{ marginBottom: '1.5rem' }}>
-          ⚠️ {errorMessage}
+          <AlertTriangleIcon size={16} />
+          <span>{errorMessage}</span>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={fetchNotifications}
             style={{ marginLeft: '1rem' }}
           >
-            🔄 Try Again
+            <RefreshIcon size={13} /> Try again
           </button>
         </div>
       )}
@@ -385,19 +409,21 @@ const NotificationsContent = ({
               >
                 <div className="notif-card-header">
                   <div className="notif-icon-title-group">
-                    <span className="notif-badge-icon">
-                      {n.is_read ? '🔕' : '🔔'}
+                    <span className={`notif-badge-icon ${n.is_read ? 'is-read' : ''}`}>
+                      {n.is_read ? <CheckIcon size={18} /> : <BellIcon size={18} />}
                     </span>
                     <div>
                       <h3 className="notif-item-title">{n.title}</h3>
-                      <span className="notif-date-stamp">🕒 {n.created_at}</span>
+                      <span className="notif-date-stamp">
+                        <ClockIcon size={12} /> {n.created_at}
+                      </span>
                     </div>
                   </div>
 
                   <div className="notif-status-badge-box">
                     {!n.is_read ? (
                       <span className="status-pill badge-warning">
-                        ● Unread
+                        Unread
                       </span>
                     ) : (
                       <span className="status-pill badge-secondary">
@@ -418,7 +444,7 @@ const NotificationsContent = ({
                       className="btn btn-primary btn-sm"
                       onClick={() => handleContextualAction(n, action.path)}
                     >
-                      {action.label}
+                      <action.icon size={14} /> {action.label}
                     </button>
                   )}
 
@@ -429,7 +455,13 @@ const NotificationsContent = ({
                       disabled={markingReadIds.includes(n.id)}
                       onClick={() => handleMarkAsRead(n.id)}
                     >
-                      {markingReadIds.includes(n.id) ? 'Updating...' : '✓ Mark as Read'}
+                      {markingReadIds.includes(n.id) ? (
+                        'Updating...'
+                      ) : (
+                        <>
+                          <CheckIcon size={13} /> Mark as read
+                        </>
+                      )}
                     </button>
                   )}
                 </div>
@@ -439,13 +471,15 @@ const NotificationsContent = ({
         </div>
       ) : (
         <div className="glass-card empty-quotations-card">
-          <div className="empty-qicon">🔔</div>
-          <h3 className="empty-qtitle">You're All Caught Up!</h3>
+          <div className="empty-qicon">
+            <BellIcon size={24} />
+          </div>
+          <h3 className="empty-qtitle">You're all caught up</h3>
           <p className="empty-qtext">
             You don't have any notifications yet. Updates on venue quotations and booking responses will appear here.
           </p>
           <Link to="/venues" className="btn btn-primary" style={{ marginTop: '0.5rem' }}>
-            🔍 Browse Venues
+            <EyeIcon size={14} /> Browse venues
           </Link>
         </div>
       )}

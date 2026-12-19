@@ -1,0 +1,32 @@
+.pricing-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px 14px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 5px 14px rgba(12, 28, 54, 0.18);
+}
+
+.pricing-badge.pricing-fixed {
+  background: #10b7a7;
+}
+
+.pricing-badge.pricing-semi-fixed {
+  background: #7957f5;
+}
+
+.pricing-badge.pricing-negotiable {
+  background: #f28a27;
+}
+
+.pricing-badge-detail {
+  padding: 8px 18px;
+  font-size: 0.82rem;
+}

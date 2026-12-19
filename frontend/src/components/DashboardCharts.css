@@ -1,0 +1,156 @@
+/* Shared dashboard chart primitives */
+.vc-sparkline {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 26px;
+  overflow: visible;
+}
+
+.vc-trend {
+  width: 100%;
+}
+
+.vc-trend-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.vc-axis-label {
+  fill: #7f8ea3;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.vc-axis-label-x {
+  fill: #94a3b8;
+}
+
+.vc-trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.2rem;
+  margin-top: 0.4rem;
+  padding-left: 0.5rem;
+}
+
+.vc-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.vc-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 10px currentColor;
+}
+
+.vc-donut-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.vc-donut-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(0deg);
+}
+
+.vc-donut-segment {
+  transition: opacity var(--transition-fast);
+}
+
+.vc-donut-svg:hover .vc-donut-segment {
+  opacity: 0.55;
+}
+
+.vc-donut-svg .vc-donut-segment:hover {
+  opacity: 1;
+}
+
+.vc-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.vc-donut-center strong {
+  font-family: var(--font-heading);
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--text-main);
+}
+
+.vc-donut-center span {
+  margin-top: 0.3rem;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.vc-minibars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  width: 100%;
+}
+
+.vc-minibar {
+  flex: 1;
+  min-width: 3px;
+  border-radius: 4px 4px 2px 2px;
+  transition: transform var(--transition-fast);
+}
+
+.vc-minibar:hover {
+  transform: scaleY(1.06);
+  transform-origin: bottom;
+}
+
+.vc-progress {
+  width: 100%;
+}
+
+.vc-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.3rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.vc-progress-track {
+  width: 100%;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.13);
+}
+
+.vc-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}

@@ -127,8 +127,8 @@ def submit_review():
                 INSERT INTO reviews (venue_id, customer_id, booking_id, rating, comment)
                 VALUES (%s, %s, %s, %s, %s)
             """
-            cursor.execute(insert_sql, (booking['venue_id'], customer_id, booking_id, rating, comment))
-            review_id = cursor.lastrowid
+            from app.database import insert_returning_id
+            review_id = insert_returning_id(cursor, insert_sql, (booking['venue_id'], customer_id, booking_id, rating, comment))
 
             # 11. Create notification for the venue owner
             notif_sql = """

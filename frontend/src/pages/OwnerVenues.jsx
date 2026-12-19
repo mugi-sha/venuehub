@@ -2,6 +2,31 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../services/api';
 import { isLoggedIn, getUser, logout } from '../utils/auth';
+import { formatRwf } from '../utils/format';
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  BellIcon,
+  BuildingIcon,
+  CalendarCheckIcon,
+  CalendarIcon,
+  CameraIcon,
+  EyeIcon,
+  GridIcon,
+  MapPinIcon,
+  MenuIcon,
+  PencilIcon,
+  PlusIcon,
+  ReceiptIcon,
+  RefreshIcon,
+  SettingsIcon,
+  StarIcon,
+  UsersIcon,
+  WalletIcon,
+  XIcon,
+} from '../components/Icons';
+import './Dashboard.css';
+import './AccountShared.css';
 import './OwnerVenues.css';
 
 const OwnerVenues = () => {
@@ -225,7 +250,7 @@ const OwnerVenues = () => {
         // Edit existing venue
         const res = await api.put(`/venues/${editingVenue.id}`, payload);
         if (res.data && res.data.status === 'success') {
-          triggerToast('success', '✓ Venue updated successfully!');
+          triggerToast('success', 'Venue updated successfully.');
           handleCloseModal();
           fetchOwnerVenues();
         } else {
@@ -235,7 +260,7 @@ const OwnerVenues = () => {
         // Create new venue
         const res = await api.post('/venues', payload);
         if (res.data && res.data.status === 'success') {
-          triggerToast('success', '✨ New venue created successfully! It is pending admin approval.');
+          triggerToast('success', 'New venue created successfully. It is pending admin approval.');
           handleCloseModal();
           fetchOwnerVenues();
         } else {
@@ -304,9 +329,8 @@ const OwnerVenues = () => {
   };
 
   const formatCurrency = (amount) => {
-    return amount != null && amount >= 0 
-      ? `₹${Number(amount).toLocaleString('en-IN')}` 
-      : '₹0';
+    const value = Number(amount);
+    return Number.isFinite(value) && value >= 0 ? formatRwf(value) : formatRwf(0);
   };
 
   const getStatusBadgeClass = (status) => {
@@ -336,7 +360,8 @@ const OwnerVenues = () => {
           className="dashboard-mobile-toggle"
           onClick={() => setSidebarMobileOpen(!sidebarMobileOpen)}
         >
-          {sidebarMobileOpen ? '✕ Close Sidebar' : '☰ Owner Menu'}
+          {sidebarMobileOpen ? <XIcon size={15} /> : <MenuIcon size={15} />}
+          {sidebarMobileOpen ? ' Close sidebar' : ' Owner menu'}
         </button>
 
         {/* 1. Sidebar Navigation */}
@@ -355,42 +380,42 @@ const OwnerVenues = () => {
             <ul>
               <li>
                 <Link to="/owner/dashboard" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  📊 Overview Dashboard
+                  <GridIcon size={16} /> Overview dashboard
                 </Link>
               </li>
               <li>
                 <button type="button" className="sidebar-link active">
-                  🏰 My Venues ({venues.length})
+                  <BuildingIcon size={16} /> My venues ({venues.length})
                 </button>
               </li>
               <li>
-                <Link to="/owner/dashboard" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  📝 Quotation Requests
+                <Link to="/owner/quotations" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
+                  <ReceiptIcon size={16} /> Quotation requests
+                </Link>
+              </li>
+              <li>
+                <Link to="/owner/bookings" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
+                  <CalendarIcon size={16} /> Bookings
                 </Link>
               </li>
               <li>
                 <Link to="/owner/dashboard" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  📅 Bookings
+                  <CalendarCheckIcon size={16} /> Availability
                 </Link>
               </li>
               <li>
                 <Link to="/owner/dashboard" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  🗓️ Availability
+                  <WalletIcon size={16} /> Pricing
                 </Link>
               </li>
               <li>
                 <Link to="/owner/dashboard" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  💰 Pricing
+                  <StarIcon size={16} /> Reviews
                 </Link>
               </li>
               <li>
-                <Link to="/owner/dashboard" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  ⭐ Reviews
-                </Link>
-              </li>
-              <li>
-                <Link to="/owner/dashboard" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  🔔 Notifications
+                <Link to="/notifications" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
+                  <BellIcon size={16} /> Notifications
                 </Link>
               </li>
             </ul>
@@ -411,14 +436,14 @@ const OwnerVenues = () => {
             <div>
               <div className="header-top-row">
                 <Link to="/owner/dashboard" className="back-link">
-                  ← Back to Owner Dashboard
+                  <ArrowLeftIcon size={14} /> Back to owner dashboard
                 </Link>
               </div>
               <h1 className="page-header-title">
-                My <span className="gradient-text">Listed Venues</span>
+                My <span className="gradient-text">listed venues</span>
               </h1>
               <p className="page-header-subtitle">
-                Manage your event venue inventory, edit details, assign event types, and control active listings.
+                Manage your event venue inventory, upload gallery photos, edit details, assign event types, and control active listings.
               </p>
             </div>
 
@@ -427,21 +452,22 @@ const OwnerVenues = () => {
               className="btn btn-primary btn-add-venue"
               onClick={handleOpenAddModal}
             >
-              ➕ Add New Venue
+              <PlusIcon size={15} /> Add new venue
             </button>
           </div>
 
           {/* Error Banner */}
           {errorMessage && (
             <div className="glass-card filter-validation-error" style={{ marginBottom: '1.5rem' }}>
-              ⚠️ {errorMessage}
+              <AlertTriangleIcon size={16} />
+              <span>{errorMessage}</span>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={fetchOwnerVenues}
                 style={{ marginLeft: '1rem' }}
               >
-                🔄 Try Again
+                <RefreshIcon size={13} /> Try again
               </button>
             </div>
           )}
@@ -458,18 +484,20 @@ const OwnerVenues = () => {
                 <div key={v.id} className="glass-card owner-venue-full-card">
                   <div className="ovcard-header">
                     <div className="ovcard-title-group">
-                      <span className="ovcard-icon">🏰</span>
+                      <span className="ovcard-icon">
+                        <BuildingIcon size={22} />
+                      </span>
                       <div>
                         <h3 className="ovcard-venue-name">{v.name}</h3>
                         <span className="ovcard-location">
-                          📍 {v.city}, {v.state} • Pincode: {v.pincode || 'N/A'}
+                          <MapPinIcon size={12} /> {v.city}, {v.state} - {v.pincode || 'Pincode not set'}
                         </span>
                       </div>
                     </div>
 
                     <div className="ovcard-status-badges">
                       <span className={`status-pill ${getStatusBadgeClass(v.status)}`}>
-                        ● Approval: {v.status}
+                        Approval: {v.status}
                       </span>
                       <span className={`status-pill ${v.is_active ? 'badge-info' : 'badge-secondary'}`}>
                         {v.is_active ? 'Active' : 'Inactive'}
@@ -484,11 +512,13 @@ const OwnerVenues = () => {
 
                   <div className="ovcard-specs-grid">
                     <div className="ovspec-box">
-                      <span className="ovspec-label">Capacity Range</span>
-                      <span className="ovspec-val">👥 {v.capacity_min} - {v.capacity_max} Guests</span>
+                      <span className="ovspec-label">Capacity range</span>
+                      <span className="ovspec-val">
+                        <UsersIcon size={12} /> {v.capacity_min} - {v.capacity_max} guests
+                      </span>
                     </div>
                     <div className="ovspec-box">
-                      <span className="ovspec-label">Base Price</span>
+                      <span className="ovspec-label">Base price</span>
                       <span className="ovspec-val price-val">{formatCurrency(v.base_price)}</span>
                     </div>
                     <div className="ovspec-box">
@@ -500,20 +530,23 @@ const OwnerVenues = () => {
                   <div className="ovcard-footer-actions">
                     <div className="left-actions">
                       <Link to={`/venues/${v.id}`} className="btn btn-secondary btn-sm">
-                        🔍 View Public Page
+                        <EyeIcon size={14} /> View public page
                       </Link>
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
                         onClick={() => handleOpenEditModal(v)}
                       >
-                        ✏️ Edit Details
+                        <PencilIcon size={14} /> Edit details
                       </button>
                       <Link to={`/owner/venues/${v.id}/manage`} className="btn btn-primary btn-sm">
-                        ⚙️ Manage Features & Pricing
+                        <SettingsIcon size={14} /> Manage features &amp; pricing
+                      </Link>
+                      <Link to={`/owner/venues/${v.id}/manage?tab=photos`} className="btn btn-secondary btn-sm">
+                        <CameraIcon size={14} /> Photos
                       </Link>
                       <Link to={`/owner/venues/${v.id}/availability`} className="btn btn-secondary btn-sm">
-                        🗓️ Availability Calendar
+                        <CalendarCheckIcon size={14} /> Availability calendar
                       </Link>
                     </div>
 
@@ -526,7 +559,7 @@ const OwnerVenues = () => {
                       >
                         {togglingIds.includes(v.id)
                           ? 'Updating...'
-                          : v.is_active ? '⏸️ Deactivate Listing' : '▶️ Activate Listing'}
+                          : v.is_active ? 'Deactivate listing' : 'Activate listing'}
                       </button>
                     </div>
                   </div>
@@ -535,8 +568,10 @@ const OwnerVenues = () => {
             </div>
           ) : (
             <div className="glass-card empty-quotations-card">
-              <div className="empty-qicon">🏰</div>
-              <h3 className="empty-qtitle">No Venues Listed Yet</h3>
+              <div className="empty-qicon">
+                <BuildingIcon size={24} />
+              </div>
+              <h3 className="empty-qtitle">No venues listed yet</h3>
               <p className="empty-qtext">
                 Start adding your banquet halls, lawns, or conference venues to receive customer quotation requests and bookings.
               </p>
@@ -546,7 +581,7 @@ const OwnerVenues = () => {
                 style={{ marginTop: '0.5rem' }}
                 onClick={handleOpenAddModal}
               >
-                ➕ Add Your First Venue
+                <PlusIcon size={14} /> Add your first venue
               </button>
             </div>
           )}
@@ -561,14 +596,14 @@ const OwnerVenues = () => {
             <div className="modal-header">
               <div>
                 <h2 className="modal-title">
-                  {editingVenue ? `✏️ Edit Venue: ${editingVenue.name}` : '➕ Add New Venue Listing'}
+                  {editingVenue ? `Edit venue: ${editingVenue.name}` : 'Add new venue listing'}
                 </h2>
                 <span className="modal-subtitle-venue">
                   {editingVenue ? 'Update venue specifications, pricing, and associations.' : 'Fill in complete details to submit your venue for admin approval.'}
                 </span>
               </div>
               <button type="button" className="modal-close-btn" onClick={handleCloseModal}>
-                ✕
+                <XIcon size={16} />
               </button>
             </div>
 
@@ -576,7 +611,7 @@ const OwnerVenues = () => {
               <div className="venue-form-body">
                 {formValidationError && (
                   <div className="filter-validation-error" style={{ marginBottom: '1.2rem' }}>
-                    ⚠️ {formValidationError}
+                    <AlertTriangleIcon size={15} /> {formValidationError}
                   </div>
                 )}
 
@@ -596,11 +631,11 @@ const OwnerVenues = () => {
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label">Base Starting Price (₹) *</label>
+                    <label className="form-label">Base starting price (RWF) *</label>
                     <input
                       type="number"
                       className="form-control"
-                      placeholder="e.g. 100000"
+                      placeholder="e.g. 1500000"
                       value={formBasePrice}
                       onChange={(e) => setFormBasePrice(e.target.value)}
                       disabled={modalLoading}

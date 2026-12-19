@@ -52,3 +52,52 @@ The following baseline records were empirically verified in the live MySQL `venu
 * **Passed:** 24
 * **Failed:** 0
 * **Test Suite Pass Rate:** **100%**
+
+---
+
+## 4. Venue Image Management Automated Tests
+
+Run with an isolated `venuehub_test` database. ImageKit calls are mocked; no
+real credentials or network calls are used.
+
+### 4.1 Backend (`cd backend && python -m pytest -q`)
+
+* **Result:** 51 passed, 0 failed.
+* **Coverage highlights:**
+  * configuration validation (disabled / complete / partial / invalid endpoint);
+  * Pillow content validation, MIME/extension matching, size and dimension limits, safe filenames;
+  * upload authorization, ownership, customer/non-owner rejection;
+  * finalize verification, provider metadata re-fetch, byte download, path/name/session matching;
+  * replacement at the 10-image cap, unknown replacement target, multi-replacement rejection;
+  * primary selection, reordering, complete-order enforcement;
+  * deletion and ownership enforcement;
+  * admin listing/counts, approve/reject, primary promotion after rejection;
+  * provider failure (`502`), database failure cleanup, invalid bytes cleanup;
+  * cleanup queue and local-file removal;
+  * public queries exposing approved images only.
+
+### 4.2 Frontend (`cd frontend && npm test`)
+
+* **Result:** 33 passed, 0 failed (5 test files).
+* **Coverage highlights:**
+  * ImageKit-only URL transforms; local image URLs left unchanged;
+  * `1x / 1.5x / 2x` `srcSet` and preset dimensions;
+  * lazy/eager loading, `decoding="async"`, `fetchPriority`;
+  * fallback rendering for missing and broken images;
+  * gallery count, thumbnail switching, full-screen preview, Escape/arrow keys;
+  * owner card actions, cover badge, rejection notes, busy states;
+  * admin approve/reject/delete callbacks;
+  * uploader MIME/size/empty validation and gallery-cap blocking;
+  * authorization failure messaging;
+  * direct upload → finalize orchestration;
+  * development local-upload fallback.
+
+### 4.3 Build and Live HTTP Checks
+
+* **Production build:** `npm run build` succeeds.
+* **Live API checks:** login for owner/admin, storage config, owner/public/admin galleries, local upload, pending visibility, primary fallback to an approved cover, reorder, approve/reject, deletion and local file removal all verified against the development servers.
+* **Browser checks:** owner Photos tab (3 cards, cover badge, local-dev notice, preview), admin Photos modal (counts, approve buttons, preview), public card photo badge and detail gallery/lightbox verified in headless Chrome with no console errors.
+
+> **Not verified:** real ImageKit upload/delete calls, because no live
+> credentials are configured. Those paths must be smoke-tested in a staging
+> environment after adding credentials.

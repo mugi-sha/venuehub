@@ -1,7 +1,25 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../services/api';
-import { isLoggedIn, getUser, logout } from '../utils/auth';
+import { isLoggedIn, getUser } from '../utils/auth';
+import { formatRwf } from '../utils/format';
+import { FALLBACK_IMAGE, resolveImageUrl } from '../utils/media';
+import CustomerShell from '../components/CustomerShell';
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  BuildingIcon,
+  CalendarIcon,
+  CheckIcon,
+  EyeIcon,
+  MapPinIcon,
+  RefreshIcon,
+  StarIcon,
+  UsersIcon,
+  XIcon,
+} from '../components/Icons';
+import './Dashboard.css';
+import './AccountShared.css';
 import './MyBookings.css';
 
 const MyBookings = () => {
@@ -39,19 +57,18 @@ const MyBookings = () => {
   const [reviewError, setReviewError] = useState('');
   const [reviewedBookingIds, setReviewedBookingIds] = useState([]); // Track bookings reviewed
   const [existingReviewsMap, setExistingReviewsMap] = useState({}); // Map of bookingId -> review obj
+  const [cancelModal, setCancelModal] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelSubmitting, setCancelSubmitting] = useState(false);
 
   // View Submitted Review Modal State
   const [viewReviewModal, setViewReviewModal] = useState(null); // { booking, review }
 
   // Toast Notification State
   const [toastNotice, setToastNotice] = useState({ type: '', text: '' });
-  const [sidebarMobileOpen, setSidebarMobileOpen] = useState(false);
 
   // 2. Fetch Customer Bookings List and Existing Reviews
-  const fetchBookings = async () => {
-    setLoading(true);
-    setErrorMessage('');
-
+  const fetchBookings = useCallback(async () => {
     try {
       const res = await api.get('/bookings/my');
       if (res.data && res.data.status === 'success') {
@@ -101,14 +118,22 @@ const MyBookings = () => {
     } finally {
       setLoading(false);
     }
+  }, [currentUser?.id]);
+
+  const handleRetryBookings = () => {
+    setLoading(true);
+    setErrorMessage('');
+    fetchBookings();
   };
 
   useEffect(() => {
     if (isLoggedIn() && currentUser?.role === 'customer') {
+      // This request updates state only after the network promise resolves.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchBookings();
       window.scrollTo(0, 0);
     }
-  }, []);
+  }, [currentUser?.role, fetchBookings]);
 
   // 3. Fetch Single Booking Details with Itemized Line Items
   const handleOpenDetails = async (bookingId) => {
@@ -140,7 +165,29 @@ const MyBookings = () => {
     setDetailsError('');
   };
 
-  // 4. Open Review Form Modal
+  // 4. Booking Cancellation
+  const openCancelModal = (booking) => { setCancelModal(booking); setCancelReason(''); };
+  const closeCancelModal = () => { if (cancelSubmitting) return; setCancelModal(null); setCancelReason(''); };
+  const confirmCancelBooking = async () => {
+    if (!cancelModal) return;
+    setCancelSubmitting(true);
+    try {
+      const res = await api.post(`/bookings/${cancelModal.id}/cancel`, { reason: cancelReason.trim() });
+      if (res.data?.status === 'success') {
+        setBookings(prev => prev.map(b => b.id === cancelModal.id ? { ...b, status: 'cancelled', cancellation_reason: cancelReason.trim() } : b));
+        setDetailsData(prev => (prev && prev.id === cancelModal.id ? { ...prev, status: 'cancelled', cancellation_reason: cancelReason.trim() } : prev));
+        triggerToast('success', res.data?.message || 'Booking cancelled. The venue date was released if no other confirmed booking exists.');
+        closeCancelModal();
+      } else {
+        triggerToast('warning', res.data?.message || 'Failed to cancel booking.');
+      }
+    } catch (err) {
+      triggerToast('warning', err.response?.data?.message || 'An error occurred while cancelling this booking.');
+    } finally {
+      setCancelSubmitting(false);
+    }
+  };
+
   const handleOpenReview = (booking) => {
     setReviewBooking(booking);
     setRating(5);
@@ -187,7 +234,7 @@ const MyBookings = () => {
       const res = await api.post('/reviews', payload);
 
       if (res.data && res.data.status === 'success') {
-        triggerToast('success', '🌟 Review submitted successfully! Thank you for your feedback.');
+        triggerToast('success', 'Review submitted successfully. Thank you for your feedback.');
         setReviewedBookingIds(prev => [...prev, reviewBooking.id]);
         setExistingReviewsMap(prev => ({
           ...prev,
@@ -223,11 +270,6 @@ const MyBookings = () => {
     }, 4000);
   };
 
-  const handleLogout = () => {
-    logout();
-    navigate('/', { replace: true });
-  };
-
   // Filtering & Sorting Logic
   const todayStr = new Date().toISOString().split('T')[0];
 
@@ -245,9 +287,13 @@ const MyBookings = () => {
 
   // Formatting Helpers
   const formatCurrency = (amount) => {
-    return amount != null && amount >= 0 
-      ? `₹${Number(amount).toLocaleString('en-IN')}` 
-      : '₹0';
+    const value = Number(amount);
+    return formatRwf(Number.isFinite(value) && value >= 0 ? value : 0);
+  };
+
+  const handleVenueImageError = (event) => {
+    event.currentTarget.onerror = null;
+    event.currentTarget.src = FALLBACK_IMAGE;
   };
 
   const getStatusBadgeClass = (status) => {
@@ -275,7 +321,7 @@ const MyBookings = () => {
   if (!currentUser) return null;
 
   return (
-    <div className="my-bookings-page">
+    <>
       {/* Toast Notice Banner */}
       {toastNotice.text && (
         <div className={`toast-notice toast-${toastNotice.type}`}>
@@ -283,73 +329,25 @@ const MyBookings = () => {
         </div>
       )}
 
-      <div className="container dashboard-container">
-        
-        {/* Mobile Sidebar Toggle Button */}
-        <button
-          className="dashboard-mobile-toggle"
-          onClick={() => setSidebarMobileOpen(!sidebarMobileOpen)}
-        >
-          {sidebarMobileOpen ? '✕ Close Sidebar' : '☰ Dashboard Menu'}
-        </button>
-
-        {/* 1. Sidebar Navigation */}
-        <aside className={`dashboard-sidebar glass-card ${sidebarMobileOpen ? 'is-open' : ''}`}>
-          <div className="sidebar-profile">
-            <div className="profile-avatar">
-              {currentUser.full_name ? currentUser.full_name[0].toUpperCase() : 'C'}
-            </div>
-            <div className="profile-info">
-              <h3 className="profile-name">{currentUser.full_name}</h3>
-              <span className="profile-role-badge">Customer</span>
-            </div>
-          </div>
-
-          <nav className="sidebar-nav">
-            <ul>
-              <li>
-                <Link to="/dashboard" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  📊 Overview
-                </Link>
-              </li>
-              <li>
-                <button type="button" className="sidebar-link active">
-                  📅 My Bookings ({bookings.length})
-                </button>
-              </li>
-              <li>
-                <Link to="/dashboard/quotations" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  📝 My Quotations
-                </Link>
-              </li>
-              <li>
-                <Link to="/dashboard/wishlist" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  ❤️ Wishlist
-                </Link>
-              </li>
-              <li>
-                <Link to="/dashboard/notifications" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  🔔 Notifications
-                </Link>
-              </li>
-            </ul>
-          </nav>
-
-          <div className="sidebar-footer">
-            <button type="button" className="btn btn-secondary btn-block" onClick={handleLogout}>
-              Logout
-            </button>
-          </div>
-        </aside>
-
-        {/* 2. Main Content */}
-        <main className="dashboard-main-content">
-          
+      <CustomerShell
+        active="bookings"
+        pageLabel="My bookings"
+        statusLabel={loading ? 'Syncing' : 'Up to date'}
+        counts={{ bookings: bookings.length }}
+        onRefresh={handleRetryBookings}
+        refreshing={loading}
+        actions={
+          <Link to="/venues" className="customer-primary-btn">
+            <EyeIcon size={15} />
+            Browse venues
+          </Link>
+        }
+      >
           {/* Header Bar */}
           <div className="glass-card page-header-card">
             <div className="header-top-row">
               <Link to="/dashboard" className="back-link">
-                ← Back to Dashboard
+                <ArrowLeftIcon size={14} /> Back to dashboard
               </Link>
             </div>
             <h1 className="page-header-title">
@@ -363,14 +361,15 @@ const MyBookings = () => {
           {/* Error Banner */}
           {errorMessage && (
             <div className="glass-card filter-validation-error" style={{ marginBottom: '1.5rem' }}>
-              ⚠️ {errorMessage}
+              <AlertTriangleIcon size={16} />
+              <span>{errorMessage}</span>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={fetchBookings}
+                onClick={handleRetryBookings}
                 style={{ marginLeft: '1rem' }}
               >
-                🔄 Try Again
+                <RefreshIcon size={13} /> Try again
               </button>
             </div>
           )}
@@ -378,8 +377,8 @@ const MyBookings = () => {
           {/* 3. Dedicated Upcoming Bookings Section */}
           <section className="glass-card dashboard-section upcoming-section">
             <div className="section-header-row">
-              <h2 className="dashboard-section-title">✨ Upcoming Bookings</h2>
-              <span className="count-tag">{upcomingBookings.length} Future Events</span>
+              <h2 className="dashboard-section-title">Upcoming bookings</h2>
+              <span className="count-tag">{upcomingBookings.length} future events</span>
             </div>
 
             {loading ? (
@@ -391,23 +390,42 @@ const MyBookings = () => {
                 {upcomingBookings.map((b) => (
                   <div key={b.id} className="glass-card upcoming-card-item">
                     <div className="ucard-header">
-                      <span className="ucard-badge">🏰 Confirmed Venue</span>
+                      <span className="ucard-badge">
+                        <BuildingIcon size={12} /> Confirmed venue
+                      </span>
                       <span className={`status-pill ${getStatusBadgeClass(b.status)}`}>
-                        ● {getStatusLabel(b.status)}
+                        {getStatusLabel(b.status)}
                       </span>
                     </div>
 
-                    <h3 className="ucard-title">{b.venue_name}</h3>
-                    <p className="ucard-location">📍 {b.venue_city}</p>
+                    <div className="booking-venue-feature">
+                      <img
+                        className="booking-venue-image"
+                        src={resolveImageUrl(b.primary_image_url)}
+                        alt={`${b.venue_name} venue`}
+                        loading="lazy"
+                        onError={handleVenueImageError}
+                      />
+                      <div>
+                        <h3 className="ucard-title">{b.venue_name}</h3>
+                        <p className="ucard-location">
+                          <MapPinIcon size={12} /> {b.venue_city}
+                        </p>
+                      </div>
+                    </div>
 
                     <div className="ucard-meta-grid">
                       <div className="umeta-item">
                         <span className="umeta-label">Event Date</span>
-                        <span className="umeta-val">📅 {b.event_date}</span>
+                        <span className="umeta-val">
+                          <CalendarIcon size={12} /> {b.event_date}
+                        </span>
                       </div>
                       <div className="umeta-item">
                         <span className="umeta-label">Guest Capacity</span>
-                        <span className="umeta-val">👥 {b.guest_count} Guests</span>
+                        <span className="umeta-val">
+                          <UsersIcon size={12} /> {b.guest_count} guests
+                        </span>
                       </div>
                       <div className="umeta-item">
                         <span className="umeta-label">Total Amount</span>
@@ -421,7 +439,7 @@ const MyBookings = () => {
                         className="btn btn-secondary btn-block"
                         onClick={() => handleOpenDetails(b.id)}
                       >
-                        🔍 View Booking Details
+                        <EyeIcon size={14} /> View booking details
                       </button>
                     </div>
                   </div>
@@ -429,13 +447,15 @@ const MyBookings = () => {
               </div>
             ) : (
               <div className="dashboard-empty-state" style={{ padding: '2rem 1rem' }}>
-                <div className="empty-state-icon">📅</div>
+                <div className="empty-state-icon">
+                  <CalendarIcon size={24} />
+                </div>
                 <h3 className="empty-state-title">No Upcoming Bookings</h3>
                 <p className="empty-state-text">
                   You have no scheduled future venue bookings. Explore our curated venues to plan your next event.
                 </p>
                 <Link to="/venues" className="btn btn-primary" style={{ marginTop: '0.5rem' }}>
-                  🔍 Explore Venues
+                  <EyeIcon size={14} /> Explore venues
                 </Link>
               </div>
             )}
@@ -494,16 +514,24 @@ const MyBookings = () => {
                 <div key={b.id} className="glass-card booking-full-card">
                   <div className="bcard-header">
                     <div className="bcard-title-group">
-                      <span className="bcard-icon">🏰</span>
+                      <img
+                        className="booking-venue-image"
+                        src={resolveImageUrl(b.primary_image_url)}
+                        alt={`${b.venue_name} venue`}
+                        loading="lazy"
+                        onError={handleVenueImageError}
+                      />
                       <div>
                         <h3 className="bcard-venue-name">{b.venue_name}</h3>
-                        <span className="bcard-location">📍 {b.venue_city} • Booking #{b.id}</span>
+                        <span className="bcard-location">
+                          <MapPinIcon size={12} /> {b.venue_city} - Booking #{b.id}
+                        </span>
                       </div>
                     </div>
 
                     <div className="bcard-status-box">
                       <span className={`status-pill ${getStatusBadgeClass(b.status)}`}>
-                        ● {getStatusLabel(b.status)}
+                        {getStatusLabel(b.status)}
                       </span>
                     </div>
                   </div>
@@ -511,12 +539,16 @@ const MyBookings = () => {
                   <div className="bcard-body-grid">
                     <div className="bspec-item">
                       <span className="bspec-label">Event Date</span>
-                      <span className="bspec-val">📅 {b.event_date}</span>
+                      <span className="bspec-val">
+                        <CalendarIcon size={12} /> {b.event_date}
+                      </span>
                     </div>
 
                     <div className="bspec-item">
                       <span className="bspec-label">Guest Capacity</span>
-                      <span className="bspec-val">👥 {b.guest_count} Guests</span>
+                      <span className="bspec-val">
+                        <UsersIcon size={12} /> {b.guest_count} guests
+                      </span>
                     </div>
 
                     <div className="bspec-item">
@@ -536,8 +568,19 @@ const MyBookings = () => {
                       className="btn btn-secondary"
                       onClick={() => handleOpenDetails(b.id)}
                     >
-                      🔍 View Details & Items
+                      <EyeIcon size={14} /> View details &amp; items
                     </button>
+
+                    {b.status === 'confirmed' && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ borderColor: '#f87171', color: '#fca5a5' }}
+                        onClick={() => openCancelModal(b)}
+                      >
+                        Cancel booking
+                      </button>
+                    )}
 
                     {b.status === 'completed' && (
                       reviewedBookingIds.includes(b.id) ? (
@@ -547,7 +590,7 @@ const MyBookings = () => {
                           style={{ borderColor: '#22c55e', color: '#4ade80' }}
                           onClick={() => handleViewSubmittedReview(b)}
                         >
-                          ✓ Review Submitted
+                          <CheckIcon size={14} /> Review submitted
                         </button>
                       ) : (
                         <button
@@ -555,7 +598,7 @@ const MyBookings = () => {
                           className="btn btn-primary"
                           onClick={() => handleOpenReview(b)}
                         >
-                          ⭐ Write a Review
+                          <StarIcon size={14} filled /> Write a review
                         </button>
                       )
                     )}
@@ -565,7 +608,9 @@ const MyBookings = () => {
             </div>
           ) : (
             <div className="glass-card empty-quotations-card">
-              <div className="empty-qicon">📅</div>
+              <div className="empty-qicon">
+                <CalendarIcon size={24} />
+              </div>
               <h3 className="empty-qtitle">
                 {statusFilter === 'all' ? 'No Booking Records Found' : `No ${getStatusLabel(statusFilter)} Bookings`}
               </h3>
@@ -575,13 +620,11 @@ const MyBookings = () => {
                   : `You currently have no booking records with status "${getStatusLabel(statusFilter)}".`}
               </p>
               <Link to="/venues" className="btn btn-primary" style={{ marginTop: '0.5rem' }}>
-                🔍 Browse Venues
+                <EyeIcon size={14} /> Browse venues
               </Link>
             </div>
           )}
-
-        </main>
-      </div>
+      </CustomerShell>
 
       {/* 6. Booking Details & Itemized Quotation Modal */}
       {selectedBookingId && (
@@ -599,7 +642,7 @@ const MyBookings = () => {
                 )}
               </div>
               <button type="button" className="modal-close-btn" onClick={handleCloseDetails}>
-                ✕
+                <XIcon size={16} />
               </button>
             </div>
 
@@ -610,7 +653,7 @@ const MyBookings = () => {
               </div>
             ) : detailsError ? (
               <div className="filter-validation-error">
-                ⚠️ {detailsError}
+                <AlertTriangleIcon size={15} /> {detailsError}
               </div>
             ) : detailsData ? (
               <div className="qdetails-body">
@@ -639,7 +682,7 @@ const MyBookings = () => {
                   <div className="qmeta-item">
                     <span className="qmeta-label">Booking Status</span>
                     <span className={`status-pill ${getStatusBadgeClass(detailsData.status)}`}>
-                      ● {getStatusLabel(detailsData.status)}
+                      {getStatusLabel(detailsData.status)}
                     </span>
                   </div>
                 </div>
@@ -662,9 +705,9 @@ const MyBookings = () => {
                           {detailsData.items.map((item) => (
                             <tr key={item.id}>
                               <td>{item.item_name}</td>
-                              <td>₹{Number(item.unit_price).toLocaleString('en-IN')}</td>
+                              <td>{formatCurrency(item.unit_price)}</td>
                               <td>{item.quantity}</td>
-                              <td className="price-cell">₹{Number(item.total_price).toLocaleString('en-IN')}</td>
+                              <td className="price-cell">{formatCurrency(item.total_price)}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -699,7 +742,7 @@ const MyBookings = () => {
                           handleOpenReview(detailsData);
                         }}
                       >
-                        ⭐ Write a Review
+                        <StarIcon size={14} filled /> Write a review
                       </button>
                     ) : (
                       <button
@@ -711,7 +754,7 @@ const MyBookings = () => {
                           handleViewSubmittedReview(detailsData);
                         }}
                       >
-                        ✓ View Submitted Review
+                        <CheckIcon size={14} /> View submitted review
                       </button>
                     )
                   )}
@@ -722,17 +765,41 @@ const MyBookings = () => {
         </div>
       )}
 
+      {/* Cancel booking modal */}
+      {cancelModal && (
+        <div className="modal-overlay" onClick={closeCancelModal}>
+          <div className="glass-card modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
+            <div className="modal-header">
+              <div>
+                <h2 className="modal-title">Cancel booking</h2>
+                <p className="modal-subtitle-venue">{cancelModal.venue_name} · {cancelModal.event_date}</p>
+              </div>
+              <button type="button" className="modal-close-btn" onClick={closeCancelModal}><XIcon size={16} /></button>
+            </div>
+            <div className="modal-body">
+              <p style={{ color: 'var(--text-secondary)', marginBottom: 12 }}>Cancelling will release this venue date for others if there is no other confirmed booking for the same date. This action keeps the booking record in your history.</p>
+              <label className="field-label" htmlFor="cancel-reason">Reason (optional)</label>
+              <textarea id="cancel-reason" className="field-input" rows={4} maxLength={500} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="Tell the venue owner why you need to cancel" />
+            </div>
+            <div className="modal-footer" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <button type="button" className="btn btn-secondary" onClick={closeCancelModal} disabled={cancelSubmitting}>Keep booking</button>
+              <button type="button" className="btn btn-primary" style={{ background: '#dc2626', borderColor: '#dc2626' }} onClick={confirmCancelBooking} disabled={cancelSubmitting}>{cancelSubmitting ? 'Cancelling...' : 'Confirm cancellation'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 7. Write a Review Modal */}
       {reviewBooking && (
         <div className="modal-overlay" onClick={handleCloseReview}>
           <div className="glass-card modal-content confirm-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
-                <h2 className="modal-title">⭐ Write a Review</h2>
+                <h2 className="modal-title">Write a review</h2>
                 <span className="modal-subtitle-venue">For {reviewBooking.venue_name}</span>
               </div>
               <button type="button" className="modal-close-btn" onClick={handleCloseReview}>
-                ✕
+                <XIcon size={16} />
               </button>
             </div>
 
@@ -740,7 +807,7 @@ const MyBookings = () => {
               <div className="review-form-body">
                 {reviewError && (
                   <div className="filter-validation-error" style={{ marginBottom: '1rem' }}>
-                    ⚠️ {reviewError}
+                    <AlertTriangleIcon size={15} /> {reviewError}
                   </div>
                 )}
 
@@ -754,7 +821,7 @@ const MyBookings = () => {
                         className={`star-btn ${star <= rating ? 'selected' : ''}`}
                         onClick={() => setRating(star)}
                       >
-                        ★
+                        <StarIcon size={20} filled />
                       </button>
                     ))}
                     <span className="rating-num-label">{rating} / 5 Stars</span>
@@ -805,11 +872,11 @@ const MyBookings = () => {
           <div className="glass-card modal-content confirm-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
-                <h2 className="modal-title">⭐ Your Submitted Review</h2>
+                <h2 className="modal-title">Your submitted review</h2>
                 <span className="modal-subtitle-venue">For {viewReviewModal.booking.venue_name}</span>
               </div>
               <button type="button" className="modal-close-btn" onClick={() => setViewReviewModal(null)}>
-                ✕
+                <XIcon size={16} />
               </button>
             </div>
 
@@ -821,11 +888,11 @@ const MyBookings = () => {
                 border: '1px solid rgba(34, 197, 94, 0.3)'
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                  <span style={{ fontSize: '1.2rem', color: '#ffd700', fontWeight: 'bold' }}>
-                    {'★'.repeat(viewReviewModal.review?.rating || 5)}{'☆'.repeat(5 - (viewReviewModal.review?.rating || 5))}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', color: '#fcd34d', fontWeight: 700 }}>
+                    <StarIcon size={16} filled /> {viewReviewModal.review?.rating || 5} / 5
                   </span>
-                  <span style={{ fontSize: '0.85rem', color: '#4ade80', fontWeight: '600' }}>
-                    ✓ Verified Review
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.85rem', color: '#4ade80', fontWeight: 600 }}>
+                    <CheckIcon size={13} /> Verified review
                   </span>
                 </div>
                 {viewReviewModal.review?.comment ? (
@@ -848,7 +915,7 @@ const MyBookings = () => {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 };
 

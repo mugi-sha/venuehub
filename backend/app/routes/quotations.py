@@ -155,8 +155,8 @@ def create_quotation_request():
                 INSERT INTO quotations (customer_id, venue_id, event_type_id, event_date, guest_count, message, total_amount, status)
                 VALUES (%s, %s, %s, %s, %s, %s, 0.00, 'pending')
             """
-            cursor.execute(insert_sql, (customer_id, venue_id, event_type_id, event_date, guest_count, message))
-            quotation_id = cursor.lastrowid
+            from app.database import insert_returning_id
+            quotation_id = insert_returning_id(cursor, insert_sql, (customer_id, venue_id, event_type_id, event_date, guest_count, message))
 
             # 12. Create notification for the venue owner
             notif_sql = """
@@ -492,7 +492,8 @@ def respond_quotation(quotation_id):
         connection.autocommit(False)
 
         with connection.cursor() as cursor:
-            # 5. Find quotation and verify venue ownership
+            # 5. Find quotation and verify venue ownership (locked to avoid
+            # concurrent duplicate quotation responses).
             sql = """
                 SELECT q.id, q.status, q.venue_id, q.customer_id,
                        DATE_FORMAT(q.event_date, '%%Y-%%m-%%d') AS event_date,
@@ -500,6 +501,7 @@ def respond_quotation(quotation_id):
                 FROM quotations q
                 JOIN venues v ON q.venue_id = v.id
                 WHERE q.id = %s
+                FOR UPDATE
             """
             cursor.execute(sql, (quotation_id,))
             quotation = cursor.fetchone()
@@ -534,7 +536,8 @@ def respond_quotation(quotation_id):
                 VALUES (%s, %s, %s, %s, %s)
             """
             for item in validated_items:
-                cursor.execute(item_insert_sql, (
+                from app.database import insert_returning_id
+                item_id = insert_returning_id(cursor, item_insert_sql, (
                     quotation_id,
                     item['item_name'],
                     item['unit_price'],
@@ -542,7 +545,7 @@ def respond_quotation(quotation_id):
                     item['total_price']
                 ))
                 inserted_items.append({
-                    "id": cursor.lastrowid,
+                    "id": item_id,
                     "item_name": item['item_name'],
                     "unit_price": item['unit_price'],
                     "quantity": item['quantity'],
@@ -593,8 +596,10 @@ def accept_quotation(quotation_id):
     """
     Accept Quotation Endpoint (Customer Only)
     POST /api/quotations/<quotation_id>/accept
+
+    Accepting a quoted request automatically confirms the booking and locks the
+    venue calendar date (no payment processing).
     """
-    # 1. Authenticate user via JWT token
     payload, auth_error = verify_request_token(request)
     if auth_error:
         return jsonify(auth_error[0]), auth_error[1]
@@ -602,7 +607,6 @@ def accept_quotation(quotation_id):
     user_id = payload.get('user_id')
     user_role = payload.get('role')
 
-    # 2. Authorize role: Only 'customer' can accept quotations
     if user_role != 'customer':
         return jsonify({
             "status": "error",
@@ -614,73 +618,151 @@ def accept_quotation(quotation_id):
         connection = get_db_connection()
         connection.autocommit(False)
         with connection.cursor() as cursor:
-            # 3. Fetch quotation details with venue information
             sql = """
-                SELECT q.id, q.customer_id, q.status, q.total_amount,
+                SELECT q.id, q.customer_id, q.venue_id, q.status, q.total_amount, q.guest_count,
                        DATE_FORMAT(q.event_date, '%%Y-%%m-%%d') AS event_date,
-                       v.name AS venue_name, v.owner_id AS venue_owner_id
+                       v.name AS venue_name, v.owner_id AS venue_owner_id, v.status AS venue_status, v.is_active AS venue_is_active
                 FROM quotations q
                 JOIN venues v ON q.venue_id = v.id
                 WHERE q.id = %s
+                FOR UPDATE
             """
             cursor.execute(sql, (quotation_id,))
             quotation = cursor.fetchone()
 
             if not quotation:
                 connection.rollback()
-                return jsonify({
-                    "status": "error",
-                    "message": "Quotation request not found"
-                }), 404
+                return jsonify({"status": "error", "message": "Quotation request not found"}), 404
 
-            # 4. Verify ownership: Customer must be the original requester
             if quotation['customer_id'] != user_id:
                 connection.rollback()
-                return jsonify({
-                    "status": "error",
-                    "message": "Access denied. You do not own this quotation request."
-                }), 403
+                return jsonify({"status": "error", "message": "Access denied. You do not own this quotation request."}), 403
 
-            # 5. Status check: Must be 'quoted'
             if quotation['status'] != 'quoted':
                 connection.rollback()
+                return jsonify({"status": "error", "message": f"Cannot accept a quotation with status '{quotation['status']}'"}), 400
+
+            if quotation['venue_status'] != 'approved' or not quotation['venue_is_active']:
+                connection.rollback()
+                return jsonify({"status": "error", "message": "Venue is currently not available for booking"}), 400
+
+            # Lock venue and date to prevent concurrent double-booking.
+            cursor.execute("SELECT id FROM venues WHERE id = %s FOR UPDATE", (quotation['venue_id'],))
+            from app.database import get_db_engine
+            if get_db_engine() == 'postgresql':
+                cursor.execute(
+                    """
+                    INSERT INTO availability (venue_id, date, status, notes)
+                    VALUES (%s, %s, 'available'::availability_status_enum, NULL)
+                    ON CONFLICT (venue_id, date) DO NOTHING
+                    """,
+                    (quotation['venue_id'], quotation['event_date'])
+                )
+            else:
+                cursor.execute(
+                    """
+                    INSERT INTO availability (venue_id, date, status, notes)
+                    VALUES (%s, %s, 'available', NULL)
+                    ON DUPLICATE KEY UPDATE venue_id = venue_id
+                    """,
+                    (quotation['venue_id'], quotation['event_date'])
+                )
+            cursor.execute(
+                "SELECT id, status FROM availability WHERE venue_id = %s AND date = %s FOR UPDATE",
+                (quotation['venue_id'], quotation['event_date'])
+            )
+            avail = cursor.fetchone()
+            if avail and avail['status'] in ('booked', 'blocked'):
+                connection.rollback()
+                return jsonify({"status": "error", "message": f"Venue is already {avail['status']} on the selected date"}), 409
+
+            cursor.execute(
+                """
+                SELECT id FROM bookings
+                WHERE venue_id = %s AND event_date = %s AND status = 'confirmed'
+                LIMIT 1
+                """,
+                (quotation['venue_id'], quotation['event_date'])
+            )
+            if cursor.fetchone():
+                connection.rollback()
+                return jsonify({"status": "error", "message": "This venue is already booked on the selected date."}), 409
+
+            cursor.execute(
+                "SELECT id, status FROM bookings WHERE quotation_id = %s LIMIT 1 FOR UPDATE",
+                (quotation_id,)
+            )
+            existing_booking = cursor.fetchone()
+            if existing_booking:
+                connection.rollback()
                 return jsonify({
-                    "status": "error",
-                    "message": f"Cannot accept a quotation with status '{quotation['status']}'"
-                }), 400
+                    "status": "success",
+                    "message": "Quotation already accepted and booking exists",
+                    "data": {"id": quotation_id, "status": "accepted", "booking_id": existing_booking['id']}
+                }), 200
 
-            # 6. Update status to 'accepted'
-            update_sql = "UPDATE quotations SET status = 'accepted' WHERE id = %s"
-            cursor.execute(update_sql, (quotation_id,))
+            cursor.execute("UPDATE quotations SET status = 'accepted' WHERE id = %s AND status = 'quoted'", (quotation_id,))
+            if cursor.rowcount != 1:
+                connection.rollback()
+                return jsonify({"status": "error", "message": "Quotation state changed. Please refresh and try again."}), 409
 
-            # 7. Create notification for the venue owner
-            notif_sql = """
-                INSERT INTO notifications (user_id, title, message, is_read)
-                VALUES (%s, %s, %s, FALSE)
-            """
-            notif_title = "Quotation Accepted"
-            notif_message = f"Customer accepted your quotation for {quotation['venue_name']} (Event Date: {quotation['event_date']})."
-            cursor.execute(notif_sql, (quotation['venue_owner_id'], notif_title, notif_message))
+            from app.database import insert_returning_id
+            booking_id = insert_returning_id(cursor,
+                """
+                INSERT INTO bookings (customer_id, venue_id, quotation_id, event_date, guest_count, total_amount, advance_paid, status)
+                VALUES (%s, %s, %s, %s, %s, %s, 0.00, 'confirmed')
+                """,
+                (user_id, quotation['venue_id'], quotation_id, quotation['event_date'], quotation['guest_count'], quotation['total_amount'])
+            )
 
-        # Commit transaction atomically
+            try:
+                cursor.execute(
+                    """
+                    INSERT INTO booking_history (booking_id, previous_status, new_status, actor_user_id, actor_role, reason)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    """,
+                    (booking_id, None, 'confirmed', user_id, 'customer', f"Confirmed from accepted quotation #{quotation_id}")
+                )
+            except Exception:
+                pass
+
+            cursor.execute(
+                """
+                UPDATE availability SET status = 'booked', notes = %s
+                WHERE venue_id = %s AND date = %s
+                """,
+                (f"Booked via Quotation #{quotation_id}", quotation['venue_id'], quotation['event_date'])
+            )
+
+            cursor.execute(
+                """INSERT INTO notifications (user_id, title, message, is_read) VALUES (%s, %s, %s, FALSE)""",
+                (quotation['venue_owner_id'], "Quotation Accepted", f"Customer accepted your quotation for {quotation['venue_name']} (Event Date: {quotation['event_date']}).")
+            )
+            cursor.execute(
+                """INSERT INTO notifications (user_id, title, message, is_read) VALUES (%s, %s, %s, FALSE)""",
+                (user_id, "Booking Confirmed!", f"Your booking for {quotation['venue_name']} on {quotation['event_date']} is confirmed (Total: RWF {float(quotation['total_amount']):,.0f}).")
+            )
+            cursor.execute(
+                """INSERT INTO notifications (user_id, title, message, is_read) VALUES (%s, %s, %s, FALSE)""",
+                (quotation['venue_owner_id'], "New Confirmed Booking", f"{quotation['venue_name']} has been booked for {quotation['event_date']} ({quotation['guest_count']} guests).")
+            )
+
         connection.commit()
-
         return jsonify({
             "status": "success",
-            "message": "Quotation accepted successfully",
+            "message": "Quotation accepted and booking confirmed",
             "data": {
                 "id": quotation_id,
                 "status": "accepted",
-                "total_amount": float(quotation['total_amount'])
+                "total_amount": float(quotation['total_amount']),
+                "booking_id": booking_id,
+                "booking_status": "confirmed"
             }
         }), 200
-    except Exception as e:
+    except Exception:
         if connection:
             connection.rollback()
-        return jsonify({
-            "status": "error",
-            "message": "An error occurred while accepting the quotation"
-        }), 500
+        return jsonify({"status": "error", "message": "An error occurred while accepting the quotation"}), 500
     finally:
         if connection:
             connection.close()

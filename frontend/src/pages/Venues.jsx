@@ -1,93 +1,326 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../services/api';
-import { isLoggedIn, getUser } from '../utils/auth';
+import { getUser, isLoggedIn } from '../utils/auth';
+import { PRICE_RANGES, getPriceRange } from '../utils/format';
+import { useToast } from '../context/ToastContext';
+import HeroSearch from '../components/HeroSearch';
+import VenueFilters from '../components/VenueFilters';
 import VenueCard from '../components/VenueCard';
+import VenueCardSkeleton from '../components/VenueCardSkeleton';
+import ComparisonBar from '../components/ComparisonBar';
+import {
+  OFFLINE_EVENT_TYPES,
+  OFFLINE_FACILITIES,
+  OFFLINE_VENUES,
+  filterOfflineVenues,
+  isOfflineApiError,
+} from '../data/offlineCatalog';
+import { ChevronDownIcon, SearchIcon, SlidersIcon } from '../components/Icons';
 import './Venues.css';
+
+const PAGE_SIZE = 12;
+const CAPACITY_MAX = 2000;
+
+const SORT_OPTIONS = [
+  { value: 'popular', label: 'Most Popular' },
+  { value: 'rating', label: 'Highest Rated' },
+  { value: 'price_low', label: 'Lowest Price' },
+  { value: 'price_high', label: 'Highest Price' },
+  { value: 'newest', label: 'Newest Listings' },
+];
+
+const parseIdList = (value) => (
+  (value || '')
+    .split(',')
+    .map((item) => Number(item))
+    .filter((item) => Number.isFinite(item) && item > 0)
+);
+
+const readCompareIds = () => {
+  try {
+    const stored = localStorage.getItem('venuehub_compare');
+    const list = stored ? JSON.parse(stored) : [];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
 
 const Venues = () => {
   const navigate = useNavigate();
+  const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+
   const currentUser = getUser();
   const isCustomer = isLoggedIn() && currentUser?.role === 'customer';
 
-  const [venues, setVenues] = useState([]);
+  const filters = useMemo(() => {
+    const rawCapacityMin = Number(searchParams.get('capacity_min'));
+    const rawCapacityMax = Number(searchParams.get('capacity_max'));
+    const rawMaxBudget = Number(searchParams.get('max_budget'));
+    return {
+      city: searchParams.get('city') || '',
+      eventTypeId: searchParams.get('event_type_id') || '',
+      eventDate: searchParams.get('event_date') || '',
+      guestCount: searchParams.get('guest_count') || '',
+      pricingTypes: (searchParams.get('pricing_type') || '').split(',').filter(Boolean),
+      venueTypes: (searchParams.get('venue_type') || '').split(',').filter(Boolean),
+      priceRange: searchParams.get('price_range') || '',
+      maxBudget: Number.isFinite(rawMaxBudget) && rawMaxBudget > 0 ? rawMaxBudget : 0,
+      facilityIds: parseIdList(searchParams.get('facility_ids')),
+      capacityMin: Number.isFinite(rawCapacityMin) && rawCapacityMin > 0 ? rawCapacityMin : 0,
+      capacityMax: Number.isFinite(rawCapacityMax) && rawCapacityMax > 0 ? rawCapacityMax : CAPACITY_MAX,
+      sort: searchParams.get('sort') || 'popular',
+    };
+  }, [searchParams]);
+
   const [eventTypes, setEventTypes] = useState([]);
+  const [facilities, setFacilities] = useState([]);
+  const [allVenues, setAllVenues] = useState([]);
+  const [venues, setVenues] = useState([]);
   const [wishlistedIds, setWishlistedIds] = useState([]);
   const [wishlistLoadingId, setWishlistLoadingId] = useState(null);
-  
+  const [compareIds, setCompareIds] = useState(readCompareIds);
+
   const [loading, setLoading] = useState(true);
+  const [offlineMode, setOfflineMode] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [validationError, setValidationError] = useState('');
-  const [noticeMessage, setNoticeMessage] = useState('');
-  const [isFiltered, setIsFiltered] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [page, setPage] = useState(1);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
-  // Filter Form State
-  const [city, setCity] = useState('');
-  const [eventTypeId, setEventTypeId] = useState('');
-  const [eventDate, setEventDate] = useState('');
-  const [guestCount, setGuestCount] = useState('');
-  const [maxBudget, setMaxBudget] = useState('');
-
-  // Fetch Master Catalog, Event Types, and Customer Wishlist
-  const fetchInitialData = async () => {
-    setLoading(true);
-    setErrorMessage('');
-    setValidationError('');
-
-    try {
-      const [venuesRes, eventTypesRes] = await Promise.all([
-        api.get('/venues'),
-        api.get('/event-types').catch(() => ({ data: { data: [] } }))
-      ]);
-
-      if (venuesRes.data && venuesRes.data.status === 'success') {
-        const fetchedVenues = Array.isArray(venuesRes.data.data) ? venuesRes.data.data : [];
-        setVenues(fetchedVenues);
-      } else {
-        setErrorMessage(venuesRes.data?.message || 'Failed to load venue catalog.');
-      }
-
-      if (eventTypesRes.data && eventTypesRes.data.status === 'success') {
-        setEventTypes(eventTypesRes.data.data || []);
-      }
-
-      // Fetch customer wishlist if logged in as customer
-      if (isCustomer) {
-        try {
-          const wlRes = await api.get('/wishlist/my');
-          if (wlRes.data && wlRes.data.status === 'success') {
-            const ids = (wlRes.data.data || []).map(item => item.venue_id);
-            setWishlistedIds(ids);
-          }
-        } catch (e) {
-          console.error('Error fetching customer wishlist:', e);
-        }
-      }
-    } catch (err) {
-      console.error('Error fetching venue data:', err);
-      setErrorMessage(
-        'Unable to load venues at this moment. Please check if the VenueHub backend server is running.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+  const hasActiveFilters =
+    Boolean(filters.city) ||
+    Boolean(filters.eventTypeId) ||
+    Boolean(filters.eventDate) ||
+    Boolean(filters.guestCount) ||
+    Boolean(filters.priceRange) ||
+    filters.maxBudget > 0 ||
+    filters.pricingTypes.length > 0 ||
+    filters.venueTypes.length > 0 ||
+    filters.facilityIds.length > 0 ||
+    filters.capacityMin > 0 ||
+    filters.capacityMax < CAPACITY_MAX;
 
   useEffect(() => {
-    fetchInitialData();
+    const syncCompare = () => setCompareIds(readCompareIds());
+    window.addEventListener('compareUpdated', syncCompare);
+    return () => window.removeEventListener('compareUpdated', syncCompare);
   }, []);
 
-  // Handle Wishlist Toggle for Venue Cards
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadCatalogMeta = async () => {
+      const [venuesRes, eventTypesRes, facilitiesRes] = await Promise.allSettled([
+        api.get('/venues/search', { params: { sort: 'name', limit: 100 } }),
+        api.get('/event-types'),
+        api.get('/facilities'),
+      ]);
+
+      if (cancelled) return;
+
+      if (venuesRes.status === 'fulfilled' && venuesRes.value.data?.status === 'success') {
+        setAllVenues(Array.isArray(venuesRes.value.data.data) ? venuesRes.value.data.data : []);
+        setOfflineMode(false);
+      } else if (isOfflineApiError(venuesRes.reason)) {
+        setAllVenues(OFFLINE_VENUES);
+        setOfflineMode(true);
+      }
+
+      if (eventTypesRes.status === 'fulfilled' && eventTypesRes.value.data?.status === 'success') {
+        setEventTypes(Array.isArray(eventTypesRes.value.data.data) ? eventTypesRes.value.data.data : []);
+      } else if (isOfflineApiError(eventTypesRes.reason)) {
+        setEventTypes(OFFLINE_EVENT_TYPES);
+      }
+
+      if (facilitiesRes.status === 'fulfilled' && facilitiesRes.value.data?.status === 'success') {
+        setFacilities(Array.isArray(facilitiesRes.value.data.data) ? facilitiesRes.value.data.data : []);
+      } else if (isOfflineApiError(facilitiesRes.reason)) {
+        setFacilities(OFFLINE_FACILITIES);
+      }
+    };
+
+    loadCatalogMeta();
+
+    if (isCustomer) {
+      api.get('/wishlist/my')
+        .then((res) => {
+          if (!cancelled && res.data?.status === 'success') {
+            setWishlistedIds((res.data.data || []).map((item) => item.venue_id));
+          }
+        })
+        .catch(() => {
+          /* wishlist is optional */
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isCustomer]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadVenues = async () => {
+      setLoading(true);
+      setErrorMessage('');
+
+      const params = {
+        sort: filters.sort,
+        limit: 100,
+      };
+
+      if (filters.city) params.city = filters.city;
+      if (filters.eventTypeId) params.event_type_id = filters.eventTypeId;
+      if (filters.eventDate) params.event_date = filters.eventDate;
+      if (filters.guestCount) params.guest_count = filters.guestCount;
+      if (filters.pricingTypes.length) params.pricing_type = filters.pricingTypes.join(',');
+      if (filters.venueTypes.length) params.venue_type = filters.venueTypes.join(',');
+      if (filters.facilityIds.length) params.facility_ids = filters.facilityIds.join(',');
+      if (filters.capacityMin > 0) params.capacity_min = filters.capacityMin;
+      if (filters.capacityMax < CAPACITY_MAX) params.capacity_max = filters.capacityMax;
+
+      const range = getPriceRange(filters.priceRange);
+      if (range) {
+        if (range.min !== null) params.min_price = range.min;
+        if (range.max !== null) params.max_price = range.max;
+      }
+
+      try {
+        const res = await api.get('/venues/search', { params });
+        if (cancelled) return;
+
+        if (res.data?.status === 'success') {
+          setVenues(Array.isArray(res.data.data) ? res.data.data : []);
+        } else {
+          setVenues([]);
+          setErrorMessage(res.data?.message || 'Failed to load the venue catalog.');
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (isOfflineApiError(err)) {
+          setOfflineMode(true);
+          setVenues(filterOfflineVenues(OFFLINE_VENUES, filters, getPriceRange(filters.priceRange)));
+          setErrorMessage('');
+        } else {
+          setOfflineMode(false);
+          setVenues([]);
+          setErrorMessage(
+            err.response?.data?.message ||
+              'Unable to load venues right now. Please check that the WeBook backend is running.'
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    loadVenues();
+    return () => {
+      cancelled = true;
+    };
+  }, [filters, reloadToken]);
+
+  const counts = useMemo(() => {
+    const pricing = { fixed: 0, semi_fixed: 0, negotiable: 0 };
+    const venueType = { indoor: 0, outdoor: 0, both: 0 };
+    const priceRange = {};
+    const facilityCounts = {};
+
+    PRICE_RANGES.forEach((range) => {
+      priceRange[range.value] = 0;
+    });
+
+    allVenues.forEach((venue) => {
+      if (pricing[venue.pricing_type] !== undefined) pricing[venue.pricing_type] += 1;
+      if (venueType[venue.venue_type] !== undefined) venueType[venue.venue_type] += 1;
+
+      const price = Number(venue.base_price) || 0;
+      if (price < 500000) priceRange.under_500k += 1;
+      if (price >= 500000 && price < 1000000) priceRange['500k_1m'] += 1;
+      if (price >= 1000000 && price < 2000000) priceRange['1m_2m'] += 1;
+      if (price >= 2000000) priceRange.over_2m += 1;
+
+      (venue.facility_ids || []).forEach((id) => {
+        facilityCounts[id] = (facilityCounts[id] || 0) + 1;
+      });
+    });
+
+    return { pricing, venueType, priceRange, facilities: facilityCounts };
+  }, [allVenues]);
+
+  const updateParams = (patch) => {
+    const next = new URLSearchParams(searchParams);
+    setPage(1);
+
+    Object.entries(patch).forEach(([key, value]) => {
+      const isEmpty =
+        value === '' ||
+        value === null ||
+        value === undefined ||
+        (Array.isArray(value) && value.length === 0);
+
+      if (isEmpty) {
+        next.delete(key);
+      } else {
+        next.set(key, Array.isArray(value) ? value.join(',') : String(value));
+      }
+    });
+
+    if (next.get('sort') === 'popular') next.delete('sort');
+    if (next.get('capacity_min') === '0') next.delete('capacity_min');
+    if (next.get('capacity_max') === String(CAPACITY_MAX)) next.delete('capacity_max');
+
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleHeroSearch = (values) => {
+    updateParams({
+      city: values.city,
+      event_type_id: values.event_type_id,
+      event_date: values.event_date,
+      guest_count: values.guest_count,
+      price_range: values.price_range,
+      max_budget: values.max_budget || '',
+    });
+  };
+
+  const handleFilterChange = (patch) => {
+    const next = {};
+
+    if ('pricingTypes' in patch) next.pricing_type = patch.pricingTypes;
+    if ('venueTypes' in patch) next.venue_type = patch.venueTypes;
+    if ('facilityIds' in patch) next.facility_ids = patch.facilityIds;
+    if ('priceRange' in patch) next.price_range = patch.priceRange;
+    if ('capacityMin' in patch) next.capacity_min = patch.capacityMin > 0 ? patch.capacityMin : '';
+    if ('capacityMax' in patch) {
+      next.capacity_max = patch.capacityMax < CAPACITY_MAX ? patch.capacityMax : '';
+    }
+
+    updateParams(next);
+  };
+
+  const handleClearFilters = () => {
+    setSearchParams({}, { replace: true });
+    setPage(1);
+    setMobileFiltersOpen(false);
+  };
+
+  const handleSortChange = (sort) => {
+    updateParams({ sort: sort === 'popular' ? '' : sort });
+  };
+
   const handleToggleWishlist = async (venue) => {
     if (!isLoggedIn()) {
-      setNoticeMessage('⚠️ Please log in to save venues to your wishlist.');
-      setTimeout(() => setNoticeMessage(''), 4000);
+      toast.warning('Please log in to save venues to your wishlist.');
       return;
     }
 
     if (!isCustomer) {
-      setNoticeMessage('⚠️ Only customer accounts can save venues to wishlist.');
-      setTimeout(() => setNoticeMessage(''), 4000);
+      toast.warning('Only customer accounts can save venues to their wishlist.');
       return;
     }
 
@@ -97,101 +330,60 @@ const Venues = () => {
     try {
       if (isSaved) {
         const res = await api.delete(`/wishlist/${venue.id}`);
-        if (res.data && res.data.status === 'success') {
-          setWishlistedIds(prev => prev.filter(id => id !== venue.id));
-          setNoticeMessage(`💔 Removed "${venue.name}" from your wishlist.`);
+        if (res.data?.status === 'success') {
+          setWishlistedIds((prev) => prev.filter((id) => id !== venue.id));
+          toast.info(`Removed "${venue.name}" from your wishlist.`);
         }
       } else {
         const res = await api.post('/wishlist', { venue_id: venue.id });
-        if (res.data && res.data.status === 'success') {
-          setWishlistedIds(prev => [...prev, venue.id]);
-          setNoticeMessage(`❤️ Saved "${venue.name}" to your wishlist!`);
+        if (res.data?.status === 'success') {
+          setWishlistedIds((prev) => [...prev, venue.id]);
+          toast.success(`Saved "${venue.name}" to your wishlist.`);
         }
       }
     } catch (err) {
-      console.error('Wishlist toggle error:', err);
-      setNoticeMessage(`⚠️ ${err.response?.data?.message || 'Failed to update wishlist.'}`);
+      toast.error(err.response?.data?.message || 'Failed to update your wishlist.');
     } finally {
       setWishlistLoadingId(null);
-      setTimeout(() => setNoticeMessage(''), 4000);
     }
   };
 
-  // Handle Search Submission
-  const handleSearch = async (e) => {
-    if (e) e.preventDefault();
-    setValidationError('');
+  const handleToggleCompare = (venue) => {
+    const list = readCompareIds();
+    const exists = list.some((id) => String(id) === String(venue.id));
 
-    if (guestCount && (isNaN(guestCount) || parseInt(guestCount, 10) <= 0)) {
-      setValidationError('Guest count must be a positive integer.');
+    if (exists) {
+      const next = list.filter((id) => String(id) !== String(venue.id));
+      localStorage.setItem('venuehub_compare', JSON.stringify(next));
+      window.dispatchEvent(new Event('compareUpdated'));
+      toast.info(`Removed "${venue.name}" from comparison.`);
       return;
     }
 
-    if (maxBudget && (isNaN(maxBudget) || parseFloat(maxBudget) <= 0)) {
-      setValidationError('Maximum budget must be a positive number.');
+    if (list.length >= 3) {
+      toast.warning('You can compare up to 3 venues at a time.');
       return;
     }
 
-    const params = {};
-    if (city.trim()) params.city = city.trim();
-    if (eventTypeId) params.event_type_id = eventTypeId;
-    if (eventDate) params.event_date = eventDate;
-    if (guestCount.trim()) params.guest_count = guestCount.trim();
-    if (maxBudget.trim()) params.max_budget = maxBudget.trim();
-
-    const hasFilters = Object.keys(params).length > 0;
-
-    setLoading(true);
-    setErrorMessage('');
-
-    try {
-      if (!hasFilters) {
-        const res = await api.get('/venues');
-        if (res.data && res.data.status === 'success') {
-          setVenues(Array.isArray(res.data.data) ? res.data.data : []);
-        } else {
-          setErrorMessage(res.data?.message || 'Failed to load venue catalog.');
-        }
-        setIsFiltered(false);
-      } else {
-        const res = await api.get('/venues/search', { params });
-        if (res.data && res.data.status === 'success') {
-          setVenues(Array.isArray(res.data.data) ? res.data.data : []);
-          setIsFiltered(true);
-        } else {
-          setErrorMessage(res.data?.message || 'Failed to execute venue search.');
-        }
-      }
-    } catch (err) {
-      console.error('Error searching venues:', err);
-      setErrorMessage(
-        err.response?.data?.message || 'An error occurred while filtering venues.'
-      );
-    } finally {
-      setLoading(false);
-    }
+    const next = [...list, Number(venue.id)];
+    localStorage.setItem('venuehub_compare', JSON.stringify(next));
+    window.dispatchEvent(new Event('compareUpdated'));
+    toast.success(`Added "${venue.name}" to comparison.`);
   };
 
-  const handleClearFilters = async () => {
-    setCity('');
-    setEventTypeId('');
-    setEventDate('');
-    setGuestCount('');
-    setMaxBudget('');
-    setValidationError('');
-    setIsFiltered(false);
+  const handleClearCompare = () => {
+    localStorage.setItem('venuehub_compare', '[]');
+    window.dispatchEvent(new Event('compareUpdated'));
+  };
 
-    setLoading(true);
-    try {
-      const res = await api.get('/venues');
-      if (res.data && res.data.status === 'success') {
-        setVenues(Array.isArray(res.data.data) ? res.data.data : []);
-      }
-    } catch (err) {
-      setErrorMessage('Failed to reset venue filters.');
-    } finally {
-      setLoading(false);
-    }
+  const totalPages = Math.max(1, Math.ceil(venues.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const visibleVenues = venues.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  const changePage = (nextPage) => {
+    setPage(nextPage);
+    const target = document.getElementById('venue-results');
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const handleViewDetails = (venueId) => {
@@ -200,193 +392,189 @@ const Venues = () => {
 
   return (
     <div className="venues-page">
-      <div className="container">
-        
-        {/* Header Hero Section */}
-        <div className="venues-hero glass-card">
-          <h1 className="venues-hero-title">
-            Find Your <span className="gradient-text">Perfect Venue</span>
-          </h1>
-          <p className="venues-hero-subtitle">
-            Explore top banquets, halls, and luxury spaces for weddings, corporate events, and celebrations.
-          </p>
-        </div>
+      <HeroSearch
+        key={[
+          filters.city,
+          filters.eventTypeId,
+          filters.eventDate,
+          filters.guestCount,
+          filters.priceRange,
+        ].join('|')}
+        eventTypes={eventTypes}
+        initialValues={{
+          city: filters.city,
+          event_type_id: filters.eventTypeId,
+          event_date: filters.eventDate,
+          guest_count: filters.guestCount,
+          price_range: filters.priceRange,
+        }}
+        onSearch={handleHeroSearch}
+      />
 
-        {/* Notice Toast Banner */}
-        {noticeMessage && (
-          <div className="glass-card filter-validation-error" style={{ color: '#f8fafc', background: 'rgba(30, 41, 59, 0.9)', marginBottom: '1.5rem' }}>
-            {noticeMessage}
-          </div>
-        )}
+      <div className="venues-container">
+        <div className="venues-layout">
+          <VenueFilters
+            facilities={facilities}
+            pricingTypes={filters.pricingTypes}
+            venueTypes={filters.venueTypes}
+            capacity={{ min: filters.capacityMin, max: filters.capacityMax }}
+            priceRange={filters.priceRange}
+            facilityIds={filters.facilityIds}
+            counts={counts}
+            onChange={handleFilterChange}
+            onClear={handleClearFilters}
+            mobileOpen={mobileFiltersOpen}
+            onClose={() => setMobileFiltersOpen(false)}
+          />
 
-        {/* Filter Bar */}
-        <div className="glass-card filter-bar-card">
-          <form onSubmit={handleSearch} className="filter-form">
-            <div className="filter-field">
-              <label htmlFor="city">City</label>
-              <input
-                type="text"
-                id="city"
-                placeholder="e.g. Mumbai, Delhi..."
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-              />
-            </div>
+          <div className="venues-results" id="venue-results">
+            <div className="venues-results-header">
+              <div className="venues-results-heading">
+                <h1>
+                  {loading
+                    ? 'Finding venuesâ€¦'
+                    : `Showing ${venues.length} venue${venues.length === 1 ? '' : 's'}${filters.city ? ` in ${filters.city}` : ''}`}
+                </h1>
+                {hasActiveFilters && (
+                  <button type="button" className="venues-clear-inline" onClick={handleClearFilters}>
+                    Clear all filters
+                  </button>
+                )}
+              </div>
 
-            <div className="filter-field">
-              <label htmlFor="eventTypeId">Event Type</label>
-              <select
-                id="eventTypeId"
-                value={eventTypeId}
-                onChange={(e) => setEventTypeId(e.target.value)}
-              >
-                <option value="">All Event Types</option>
-                {eventTypes.map((type) => (
-                  <option key={type.id} value={type.id}>
-                    {type.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="filter-field">
-              <label htmlFor="eventDate">Event Date</label>
-              <input
-                type="date"
-                id="eventDate"
-                value={eventDate}
-                onChange={(e) => setEventDate(e.target.value)}
-              />
-            </div>
-
-            <div className="filter-field">
-              <label htmlFor="guestCount">Guests</label>
-              <input
-                type="number"
-                id="guestCount"
-                placeholder="e.g. 200"
-                min="1"
-                value={guestCount}
-                onChange={(e) => setGuestCount(e.target.value)}
-              />
-            </div>
-
-            <div className="filter-field">
-              <label htmlFor="maxBudget">Max Budget (₹)</label>
-              <input
-                type="number"
-                id="maxBudget"
-                placeholder="e.g. 150000"
-                min="1"
-                value={maxBudget}
-                onChange={(e) => setMaxBudget(e.target.value)}
-              />
-            </div>
-
-            <div className="filter-actions">
-              <button type="submit" className="btn btn-primary filter-submit-btn" disabled={loading}>
-                {loading ? 'Searching...' : '🔍 Search'}
-              </button>
-
-              {isFiltered && (
+              <div className="venues-toolbar">
                 <button
                   type="button"
-                  className="btn btn-secondary filter-clear-btn"
-                  onClick={handleClearFilters}
-                  disabled={loading}
+                  className="venues-filter-toggle"
+                  onClick={() => setMobileFiltersOpen(true)}
                 >
-                  Clear
+                  <SlidersIcon size={16} />
+                  Filters
                 </button>
-              )}
-            </div>
-          </form>
 
-          {validationError && (
-            <div className="filter-validation-error">
-              ⚠️ {validationError}
+                <label className="venues-sort">
+                  <span>Sort by:</span>
+                  <span className="venues-sort-select">
+                    <select
+                      value={filters.sort}
+                      onChange={(event) => handleSortChange(event.target.value)}
+                      aria-label="Sort venues"
+                    >
+                      {SORT_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                      ))}
+                    </select>
+                    <ChevronDownIcon size={14} />
+                  </span>
+                </label>
+              </div>
             </div>
-          )}
+
+            {!loading && offlineMode && (
+              <p className="venues-offline-note" role="status">
+                Offline preview — showing bundled venue photos while the backend is unavailable.
+              </p>
+            )}
+
+            {loading && (
+              <div className="venues-grid" aria-busy="true">
+                {Array.from({ length: 8 }).map((_, index) => (
+                  <VenueCardSkeleton key={index} />
+                ))}
+              </div>
+            )}
+
+            {!loading && errorMessage && (
+              <div className="venues-state-card venues-error-card">
+                <span className="venues-state-icon">!</span>
+                <h2>Unable to load venues</h2>
+                <p>{errorMessage}</p>
+                <button
+                  type="button"
+                  className="venues-state-btn"
+                  onClick={() => setReloadToken((token) => token + 1)}
+                >
+                  Try again
+                </button>
+              </div>
+            )}
+
+            {!loading && !errorMessage && venues.length === 0 && (
+              <div className="venues-state-card">
+                <span className="venues-state-icon"><SearchIcon size={26} /></span>
+                <h2>No venues found</h2>
+                <p>
+                  {hasActiveFilters
+                    ? 'Try widening your budget, changing the guest count, or removing a few filters.'
+                    : 'There are no approved venues in the catalog yet. Please check back soon.'}
+                </p>
+                {hasActiveFilters && (
+                  <button type="button" className="venues-state-btn" onClick={handleClearFilters}>
+                    Clear all filters
+                  </button>
+                )}
+              </div>
+            )}
+
+            {!loading && !errorMessage && venues.length > 0 && (
+              <>
+                <div className="venues-grid">
+                  {visibleVenues.map((venue) => (
+                    <VenueCard
+                      key={venue.id}
+                      venue={venue}
+                      onViewDetails={handleViewDetails}
+                      isWishlisted={wishlistedIds.includes(venue.id)}
+                      onToggleWishlist={handleToggleWishlist}
+                      wishlistLoading={wishlistLoadingId === venue.id}
+                      isCompared={compareIds.some((id) => String(id) === String(venue.id))}
+                      onToggleCompare={handleToggleCompare}
+                    />
+                  ))}
+                </div>
+
+                {totalPages > 1 && (
+                  <div className="venues-pagination-bar">
+                    <span>
+                      Showing {(safePage - 1) * PAGE_SIZE + 1}â€“
+                      {Math.min(safePage * PAGE_SIZE, venues.length)} of {venues.length}
+                    </span>
+                    <nav className="venues-pagination" aria-label="Venue result pages">
+                      <button
+                        type="button"
+                        onClick={() => changePage(safePage - 1)}
+                        disabled={safePage === 1}
+                      >
+                        Prev
+                      </button>
+                      {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNumber) => (
+                        <button
+                          key={pageNumber}
+                          type="button"
+                          className={pageNumber === safePage ? 'is-active' : ''}
+                          onClick={() => changePage(pageNumber)}
+                          aria-current={pageNumber === safePage ? 'page' : undefined}
+                        >
+                          {pageNumber}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => changePage(safePage + 1)}
+                        disabled={safePage === totalPages}
+                      >
+                        Next
+                      </button>
+                    </nav>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </div>
-
-        {/* Results Counter Header */}
-        {!loading && !errorMessage && (
-          <div className="results-header-bar">
-            <h2 className="results-count-title">
-              {isFiltered ? `Found ${venues.length} Matching Venue(s)` : `All Available Venues (${venues.length})`}
-            </h2>
-            {isFiltered && (
-              <span className="active-filter-badge">
-                Filtered Search
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* Loading Spinner State */}
-        {loading && (
-          <div className="glass-card loading-container">
-            <div className="loading-spinner"></div>
-            <p className="loading-text">Searching available venues...</p>
-          </div>
-        )}
-
-        {/* Error State */}
-        {!loading && errorMessage && (
-          <div className="glass-card error-state-card">
-            <div style={{ fontSize: '2.5rem' }}>⚠️</div>
-            <h3 className="error-state-title">Unable to Fetch Venues</h3>
-            <p className="error-state-desc">{errorMessage}</p>
-            <button 
-              type="button" 
-              className="btn btn-primary" 
-              onClick={handleSearch}
-              style={{ marginTop: '0.5rem' }}
-            >
-              🔄 Try Again
-            </button>
-          </div>
-        )}
-
-        {/* Empty State */}
-        {!loading && !errorMessage && venues.length === 0 && (
-          <div className="glass-card empty-venues-card">
-            <div className="empty-icon">🏰</div>
-            <h3 className="empty-title">
-              {isFiltered ? 'No Venues Found' : 'No Venues Available'}
-            </h3>
-            <p className="empty-text">
-              {isFiltered
-                ? 'No venues match your search criteria.'
-                : 'There are currently no approved venues available in the catalog. Please check back later.'}
-            </p>
-            {isFiltered && (
-              <button 
-                type="button" 
-                className="btn btn-secondary" 
-                onClick={handleClearFilters}
-              >
-                Clear Filters & Show All
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Venues Catalog Grid */}
-        {!loading && !errorMessage && venues.length > 0 && (
-          <div className="venues-grid">
-            {venues.map((venue) => (
-              <VenueCard 
-                key={venue.id} 
-                venue={venue} 
-                onViewDetails={handleViewDetails} 
-                isWishlisted={wishlistedIds.includes(venue.id)}
-                onToggleWishlist={handleToggleWishlist}
-                wishlistLoading={wishlistLoadingId === venue.id}
-              />
-            ))}
-          </div>
-        )}
       </div>
+
+      <ComparisonBar count={compareIds.length} onClear={handleClearCompare} />
     </div>
   );
 };

@@ -1,0 +1,227 @@
+.venues-hero {
+  position: relative;
+  isolation: isolate;
+  margin-bottom: 82px;
+}
+
+.venues-hero-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center 42%;
+  z-index: -2;
+}
+
+.venues-hero-overlay {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(8, 22, 46, 0.55) 0%, rgba(8, 22, 46, 0.62) 100%),
+    linear-gradient(90deg, rgba(5, 18, 38, 0.4), transparent 45%, rgba(5, 18, 38, 0.35));
+  z-index: -1;
+}
+
+.venues-hero-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 52px;
+}
+
+.venues-hero-copy {
+  max-width: 780px;
+  text-align: center;
+  color: #ffffff;
+}
+
+.venues-hero-copy h1 {
+  color: #ffffff;
+  font-size: clamp(2rem, 3.2vw, 2.8rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 18px rgba(4, 16, 36, 0.35);
+}
+
+.venues-hero-copy p {
+  margin-top: 10px;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 1rem;
+}
+
+.hero-search-panel {
+  display: flex;
+  align-items: stretch;
+  width: min(1180px, 100%);
+  margin-top: 30px;
+  margin-bottom: -46px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 24px 55px rgba(8, 25, 50, 0.24);
+}
+
+.hero-search-field {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0;
+  gap: 12px;
+  min-width: 0;
+  padding: 6px 18px;
+  border-right: 1px solid #e9eef6;
+  cursor: pointer;
+}
+
+.hero-search-field:nth-of-type(5) {
+  border-right: none;
+}
+
+.hero-search-icon {
+  display: inline-flex;
+  color: #2155f5;
+  flex-shrink: 0;
+}
+
+.hero-search-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.hero-search-label {
+  color: #8a99af;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.hero-search-field input,
+.hero-search-field select {
+  width: 100%;
+  min-width: 0;
+  padding: 1px 0;
+  border: none;
+  background: transparent;
+  color: #102b55;
+  font-family: var(--font-body);
+  font-size: 0.86rem;
+  font-weight: 600;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.hero-search-field input::placeholder {
+  color: #9aa8bc;
+  font-weight: 500;
+}
+
+.hero-search-field select {
+  cursor: pointer;
+}
+
+.hero-search-field > svg {
+  flex-shrink: 0;
+  color: #9aa8bc;
+}
+
+.hero-search-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-left: 8px;
+  padding: 0 28px;
+  border: none;
+  border-radius: 11px;
+  background: #2155f5;
+  color: #ffffff;
+  font-family: var(--font-body);
+  font-size: 0.94rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--transition-fast), transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.hero-search-submit:hover {
+  background: #173fb7;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px rgba(33, 85, 245, 0.3);
+}
+
+@media (max-width: 1100px) {
+  .hero-search-panel {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 8px;
+  }
+
+  .hero-search-field {
+    border-right: none;
+    border-bottom: 1px solid #edf1f7;
+    padding: 10px 14px;
+  }
+
+  .hero-search-field:nth-of-type(4),
+  .hero-search-field:nth-of-type(5) {
+    border-bottom: none;
+  }
+
+  .hero-search-submit {
+    grid-column: 1 / -1;
+    height: 46px;
+    margin: 4px 0 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .venues-hero {
+    margin-bottom: 28px;
+  }
+
+  .venues-hero-inner {
+    padding-top: 34px;
+  }
+
+  .venues-hero-copy p {
+    font-size: 0.92rem;
+  }
+
+  .hero-search-panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 22px;
+    margin-bottom: 0;
+  }
+
+  .hero-search-field {
+    padding: 10px 12px;
+  }
+
+  .hero-search-field:nth-of-type(4) {
+    border-bottom: 1px solid #edf1f7;
+  }
+}
+
+@media (max-width: 520px) {
+  .hero-search-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-search-field {
+    border-bottom: 1px solid #edf1f7;
+  }
+
+  .hero-search-field:nth-of-type(4),
+  .hero-search-field:nth-of-type(5) {
+    border-bottom: 1px solid #edf1f7;
+  }
+
+  .hero-search-field:nth-of-type(5) {
+    border-bottom: none;
+  }
+}

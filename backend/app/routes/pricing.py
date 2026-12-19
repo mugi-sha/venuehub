@@ -104,8 +104,8 @@ def add_pricing_item(venue_id):
                 INSERT INTO venue_pricing (venue_id, pricing_type, item_name, price, is_optional)
                 VALUES (%s, %s, %s, %s, %s)
             """
-            cursor.execute(insert_sql, (venue_id, pricing_type, item_name, price, is_optional))
-            pricing_id = cursor.lastrowid
+            from app.database import insert_returning_id
+            pricing_id = insert_returning_id(cursor, insert_sql, (venue_id, pricing_type, item_name, price, is_optional))
 
         return jsonify({
             "status": "success",

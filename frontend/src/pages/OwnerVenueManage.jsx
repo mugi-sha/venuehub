@@ -1,7 +1,35 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
 import api from '../services/api';
 import { isLoggedIn, getUser, logout } from '../utils/auth';
+import { formatRwf } from '../utils/format';
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  BuildingIcon,
+  CalendarCheckIcon,
+  CalendarIcon,
+  CameraIcon,
+  CheckIcon,
+  CheckCircleIcon,
+  EyeIcon,
+  GridIcon,
+  MapPinIcon,
+  MenuIcon,
+  PencilIcon,
+  PlusIcon,
+  ReceiptIcon,
+  RefreshIcon,
+  StarIcon,
+  TagIcon,
+  TrashIcon,
+  UsersIcon,
+  WalletIcon,
+  XIcon,
+} from '../components/Icons';
+import VenueImageManager from '../components/VenueImageManager';
+import './Dashboard.css';
+import './AccountShared.css';
 import './OwnerVenueManage.css';
 
 const ALLOWED_PRICING_TYPES = [
@@ -14,9 +42,12 @@ const ALLOWED_PRICING_TYPES = [
   { value: 'other', label: 'Other Charge' }
 ];
 
+const MANAGE_TABS = ['pricing', 'photos', 'event-types', 'facilities'];
+
 const OwnerVenueManage = () => {
   const { venueId } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const currentUser = getUser();
 
   // 1. Access Control Check
@@ -40,8 +71,16 @@ const OwnerVenueManage = () => {
   const [selectedEventTypeIds, setSelectedEventTypeIds] = useState([]);
   const [selectedFacilityIds, setSelectedFacilityIds] = useState([]);
 
-  // Active Tab: 'pricing' | 'event-types' | 'facilities'
-  const [activeTab, setActiveTab] = useState('pricing');
+  // Active Tab: 'pricing' | 'photos' | 'event-types' | 'facilities'
+  const requestedTab = searchParams.get('tab');
+  const tabFromUrl = MANAGE_TABS.includes(requestedTab) ? requestedTab : 'pricing';
+  const [activeTab, setActiveTab] = useState(tabFromUrl);
+  const [imageCount, setImageCount] = useState(0);
+
+  const selectTab = (tab) => {
+    setActiveTab(tab);
+    setSearchParams(tab === 'pricing' ? {} : { tab }, { replace: true });
+  };
 
   // Loading & Error States
   const [loading, setLoading] = useState(true);
@@ -130,6 +169,10 @@ const OwnerVenueManage = () => {
     }
   }, [venueId]);
 
+  useEffect(() => {
+    if (tabFromUrl !== activeTab) setActiveTab(tabFromUrl);
+  }, [tabFromUrl]);
+
   // Toast Helper
   const triggerToast = (type, text) => {
     setToastNotice({ type, text });
@@ -144,9 +187,8 @@ const OwnerVenueManage = () => {
   };
 
   const formatCurrency = (amount) => {
-    return amount != null && amount >= 0 
-      ? `₹${Number(amount).toLocaleString('en-IN')}` 
-      : '₹0';
+    const value = Number(amount);
+    return Number.isFinite(value) && value >= 0 ? formatRwf(value) : formatRwf(0);
   };
 
   const getStatusBadgeClass = (status) => {
@@ -351,7 +393,8 @@ const OwnerVenueManage = () => {
           className="dashboard-mobile-toggle"
           onClick={() => setSidebarMobileOpen(!sidebarMobileOpen)}
         >
-          {sidebarMobileOpen ? '✕ Close Menu' : '☰ Owner Navigation'}
+          {sidebarMobileOpen ? <XIcon size={15} /> : <MenuIcon size={15} />}
+          {sidebarMobileOpen ? ' Close menu' : ' Owner navigation'}
         </button>
 
         {/* 1. Sidebar */}
@@ -370,32 +413,32 @@ const OwnerVenueManage = () => {
             <ul>
               <li>
                 <Link to="/owner/dashboard" className="sidebar-link">
-                  📊 Overview Dashboard
+                  <GridIcon size={16} /> Overview dashboard
                 </Link>
               </li>
               <li>
                 <Link to="/owner/venues" className="sidebar-link active">
-                  🏰 My Venues
+                  <BuildingIcon size={16} /> My venues
+                </Link>
+              </li>
+              <li>
+                <Link to="/owner/quotations" className="sidebar-link">
+                  <ReceiptIcon size={16} /> Quotation requests
+                </Link>
+              </li>
+              <li>
+                <Link to="/owner/bookings" className="sidebar-link">
+                  <CalendarIcon size={16} /> Bookings
                 </Link>
               </li>
               <li>
                 <Link to="/owner/dashboard" className="sidebar-link">
-                  📝 Quotation Requests
+                  <CalendarCheckIcon size={16} /> Availability
                 </Link>
               </li>
               <li>
                 <Link to="/owner/dashboard" className="sidebar-link">
-                  📅 Bookings
-                </Link>
-              </li>
-              <li>
-                <Link to="/owner/dashboard" className="sidebar-link">
-                  🗓️ Availability
-                </Link>
-              </li>
-              <li>
-                <Link to="/owner/dashboard" className="sidebar-link">
-                  ⭐ Reviews
+                  <StarIcon size={16} /> Reviews
                 </Link>
               </li>
             </ul>
@@ -414,11 +457,16 @@ const OwnerVenueManage = () => {
           {/* Back Navigation Bar */}
           <div className="manage-top-bar" style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap' }}>
             <Link to="/owner/venues" className="back-link">
-              ← Back to My Venues
+              <ArrowLeftIcon size={14} /> Back to my venues
             </Link>
             {venueId && (
               <Link to={`/owner/venues/${venueId}/availability`} className="back-link">
-                🗓️ Manage Date Availability
+                <CalendarCheckIcon size={14} /> Manage date availability
+              </Link>
+            )}
+            {venueId && (
+              <Link to={`/owner/venues/${venueId}/manage?tab=photos`} className="back-link">
+                <CameraIcon size={14} /> Upload venue photos
               </Link>
             )}
           </div>
@@ -426,10 +474,11 @@ const OwnerVenueManage = () => {
           {/* Error Banner */}
           {errorMessage ? (
             <div className="glass-card filter-validation-error" style={{ margin: '1rem 0 2rem' }}>
-              ⚠️ {errorMessage}
+              <AlertTriangleIcon size={16} />
+              <span>{errorMessage}</span>
               <div style={{ marginTop: '1rem' }}>
                 <Link to="/owner/venues" className="btn btn-secondary btn-sm">
-                  Return to My Venues
+                  <ArrowLeftIcon size={13} /> Return to my venues
                 </Link>
               </div>
             </div>
@@ -443,21 +492,24 @@ const OwnerVenueManage = () => {
               {/* Context Header Card */}
               <div className="glass-card venue-manage-header-card">
                 <div className="vm-header-left">
-                  <div className="vm-title-icon font-gradient">🏰</div>
+                  <div className="vm-title-icon font-gradient">
+                    <BuildingIcon size={24} />
+                  </div>
                   <div>
                     <h1 className="vm-title">{venue.name}</h1>
                     <p className="vm-subtitle">
-                      📍 {venue.city}, {venue.state} • Base Price: <strong className="price-val">{formatCurrency(venue.base_price)}</strong>
+                      <MapPinIcon size={12} /> {venue.city}, {venue.state} - Base price:{' '}
+                      <strong className="price-val">{formatCurrency(venue.base_price)}</strong>
                     </p>
                   </div>
                 </div>
 
                 <div className="vm-header-right">
                   <span className={`status-pill ${getStatusBadgeClass(venue.status)}`}>
-                    ● Approval: {venue.status}
+                    Approval: {venue.status}
                   </span>
                   <span className={`status-pill ${venue.is_active ? 'badge-info' : 'badge-secondary'}`}>
-                    {venue.is_active ? 'Active Listing' : 'Inactive'}
+                    {venue.is_active ? 'Active listing' : 'Inactive'}
                   </span>
                 </div>
               </div>
@@ -467,23 +519,30 @@ const OwnerVenueManage = () => {
                 <button
                   type="button"
                   className={`manage-tab-btn ${activeTab === 'pricing' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('pricing')}
+                  onClick={() => selectTab('pricing')}
                 >
-                  💰 Pricing Packages ({pricingItems.length})
+                  <WalletIcon size={15} /> Pricing packages ({pricingItems.length})
+                </button>
+                <button
+                  type="button"
+                  className={`manage-tab-btn ${activeTab === 'photos' ? 'active' : ''}`}
+                  onClick={() => selectTab('photos')}
+                >
+                  <CameraIcon size={15} /> Photos{imageCount > 0 ? ` (${imageCount})` : ''}
                 </button>
                 <button
                   type="button"
                   className={`manage-tab-btn ${activeTab === 'event-types' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('event-types')}
+                  onClick={() => selectTab('event-types')}
                 >
-                  🎉 Event Types ({selectedEventTypeIds.length})
+                  <TagIcon size={15} /> Event types ({selectedEventTypeIds.length})
                 </button>
                 <button
                   type="button"
                   className={`manage-tab-btn ${activeTab === 'facilities' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('facilities')}
+                  onClick={() => selectTab('facilities')}
                 >
-                  🏊 Facilities ({selectedFacilityIds.length})
+                  <CheckCircleIcon size={15} /> Facilities ({selectedFacilityIds.length})
                 </button>
               </div>
 
@@ -494,7 +553,9 @@ const OwnerVenueManage = () => {
                 <section className="glass-card manage-section-card">
                   <div className="section-header-flex">
                     <div>
-                      <h2 className="manage-section-heading">💰 Pricing Breakdown & Packages</h2>
+                      <h2 className="manage-section-heading">
+                        <WalletIcon size={16} /> Pricing breakdown &amp; packages
+                      </h2>
                       <p className="manage-section-subtext">
                         Configure specific pricing items (rental fees, per-head food, decoration, tax) used for custom quotation generation.
                       </p>
@@ -505,7 +566,7 @@ const OwnerVenueManage = () => {
                       className="btn btn-primary btn-add-pricing"
                       onClick={handleOpenAddPricingModal}
                     >
-                      ➕ Add Pricing Item
+                      <PlusIcon size={14} /> Add pricing item
                     </button>
                   </div>
 
@@ -591,7 +652,14 @@ const OwnerVenueManage = () => {
               )}
 
               {/* ---------------------------------------------------- */}
-              {/* TAB 2: EVENT TYPES MANAGEMENT */}
+              {/* TAB 2: PHOTO GALLERY MANAGEMENT */}
+              {/* ---------------------------------------------------- */}
+              {activeTab === 'photos' && (
+                <VenueImageManager venueId={venueId} onImagesChanged={setImageCount} />
+              )}
+
+              {/* ---------------------------------------------------- */}
+              {/* TAB 3: EVENT TYPES MANAGEMENT */}
               {/* ---------------------------------------------------- */}
               {activeTab === 'event-types' && (
                 <section className="glass-card manage-section-card">
@@ -654,7 +722,7 @@ const OwnerVenueManage = () => {
               )}
 
               {/* ---------------------------------------------------- */}
-              {/* TAB 3: FACILITIES & AMENITIES MANAGEMENT */}
+              {/* TAB 4: FACILITIES & AMENITIES MANAGEMENT */}
               {/* ---------------------------------------------------- */}
               {activeTab === 'facilities' && (
                 <section className="glass-card manage-section-card">

@@ -86,9 +86,9 @@ def create_facility():
                 }), 409
 
             # 6. Insert new facility using parameterized query
+            from app.database import insert_returning_id
             insert_sql = "INSERT INTO facilities (name, icon) VALUES (%s, %s)"
-            cursor.execute(insert_sql, (name, icon))
-            new_id = cursor.lastrowid
+            new_id = insert_returning_id(cursor, insert_sql, (name, icon))
 
         return jsonify({
             "status": "success",

@@ -1,8 +1,30 @@
-import React, { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import api from '../services/api';
 import { isLoggedIn, getUser } from '../utils/auth';
+import { formatRwf, getVenueTypeLabel } from '../utils/format';
+import {
+  BuildingIcon,
+  CompareIcon,
+  HeartIcon,
+  MapPinIcon,
+  StarIcon,
+  UsersIcon,
+} from '../components/Icons';
+import PricingBadge from '../components/PricingBadge';
+import VenueImageGallery from '../components/VenueImageGallery';
+import { OFFLINE_EVENT_TYPES, OFFLINE_FACILITIES, getOfflineVenue, isOfflineApiError } from '../data/offlineCatalog';
 import './VenueDetails.css';
+
+const readCompareList = () => {
+  try {
+    const stored = localStorage.getItem('venuehub_compare');
+    const list = stored ? JSON.parse(stored) : [];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
 
 const VenueDetails = () => {
   const { venueId } = useParams();
@@ -15,8 +37,7 @@ const VenueDetails = () => {
   const [masterEventTypes, setMasterEventTypes] = useState([]);
 
   // Component States
-  const [loading, setLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [errorState, setErrorState] = useState({ venueId: null, message: '' });
   
   // Interactive Feature States
   const [isWishlisted, setIsWishlisted] = useState(false);
@@ -46,10 +67,7 @@ const VenueDetails = () => {
   const userIsCustomer = isLoggedIn() && currentUser?.role === 'customer';
 
   // 1. Fetch Venue Details, Pricing, Reviews, and Wishlist Status
-  const fetchVenueDetails = async () => {
-    setLoading(true);
-    setErrorMessage('');
-
+  const fetchVenueDetails = useCallback(async () => {
     try {
       // Execute primary requests in parallel
       const [detailsRes, pricingRes, reviewsRes, masterEtRes] = await Promise.all([
@@ -61,8 +79,12 @@ const VenueDetails = () => {
 
       if (detailsRes.data && detailsRes.data.status === 'success') {
         setVenueData(detailsRes.data.data);
+        setErrorState({ venueId: String(venueId), message: '' });
       } else {
-        setErrorMessage(detailsRes.data?.message || 'Failed to load venue details.');
+        setErrorState({
+          venueId: String(venueId),
+          message: detailsRes.data?.message || 'Failed to load venue details.'
+        });
       }
 
       if (pricingRes.data && pricingRes.data.status === 'success') {
@@ -75,6 +97,8 @@ const VenueDetails = () => {
 
       if (masterEtRes.data && masterEtRes.data.status === 'success') {
         setMasterEventTypes(masterEtRes.data.data || []);
+      } else {
+        setMasterEventTypes(OFFLINE_EVENT_TYPES);
       }
 
       // Check wishlist status if customer is logged in
@@ -92,41 +116,47 @@ const VenueDetails = () => {
       }
 
       // Check Compare status from localStorage
-      checkCompareStatus();
+      const compareList = readCompareList();
+      setIsInCompare(compareList.some((id) => String(id) === String(venueId)));
 
     } catch (err) {
       console.error('Error loading venue details:', err);
-      setErrorMessage(
-        err.response?.data?.message || 'Unable to load venue details. Please ensure the backend server is running.'
-      );
-    } finally {
-      setLoading(false);
+      if (isOfflineApiError(err)) {
+        const offlineVenue = getOfflineVenue(venueId);
+        if (offlineVenue) {
+          const eventTypes = OFFLINE_EVENT_TYPES.filter((et) => (offlineVenue.event_type_ids || []).includes(et.id));
+          const facilities = OFFLINE_FACILITIES.filter((f) => (offlineVenue.facility_ids || []).includes(f.id)).map((f) => ({ ...f, icon: null }));
+          setVenueData({
+            venue: { ...offlineVenue },
+            event_types: eventTypes,
+            facilities,
+            images: offlineVenue.images || [],
+            owner: null,
+          });
+          setPricingItems([]);
+          setReviewsData({ average_rating: offlineVenue.average_rating || 0, total_reviews: offlineVenue.review_count || 0, reviews: [] });
+          setMasterEventTypes(OFFLINE_EVENT_TYPES);
+          setErrorState({ venueId: String(venueId), message: '' });
+          return;
+        }
+      }
+      setErrorState({
+        venueId: String(venueId),
+        message:
+          err.response?.data?.message ||
+          'Unable to load venue details. Please ensure the backend server is running.'
+      });
     }
-  };
+  }, [userIsCustomer, venueId]);
 
   useEffect(() => {
-    fetchVenueDetails();
+    Promise.resolve().then(fetchVenueDetails);
     window.scrollTo(0, 0);
-  }, [venueId]);
+  }, [fetchVenueDetails]);
 
   // 2. LocalStorage Compare helper
-  const getCompareList = () => {
-    try {
-      const stored = localStorage.getItem('venuehub_compare');
-      return stored ? JSON.parse(stored) : [];
-    } catch (e) {
-      return [];
-    }
-  };
-
-  const checkCompareStatus = () => {
-    const list = getCompareList();
-    const found = list.some(id => String(id) === String(venueId));
-    setIsInCompare(found);
-  };
-
   const handleToggleCompare = () => {
-    let list = getCompareList();
+    let list = readCompareList();
     const idStr = String(venueId);
     
     if (list.some(id => String(id) === idStr)) {
@@ -314,9 +344,9 @@ const VenueDetails = () => {
   };
 
   // Helper formatting functions
-  const formatCurrency = (amount) => {
-    return amount != null ? `₹${Number(amount).toLocaleString('en-IN')}` : 'On Request';
-  };
+  const formatCurrency = (amount) => (
+    amount != null && amount !== '' ? formatRwf(amount) : 'Price on request'
+  );
 
   const formatPricingType = (type) => {
     const labels = {
@@ -330,6 +360,9 @@ const VenueDetails = () => {
     };
     return labels[type] || type.replace('_', ' ');
   };
+
+  const errorMessage = errorState.venueId === String(venueId) ? errorState.message : '';
+  const loading = !errorMessage && String(venueData?.venue?.id) !== String(venueId);
 
   if (loading) {
     return (
@@ -361,7 +394,10 @@ const VenueDetails = () => {
     );
   }
 
-  const { venue, event_types = [], facilities = [] } = venueData;
+  const { venue, event_types = [], facilities = [], images = [], owner = null } = venueData;
+  const galleryImages = images.length
+    ? images
+    : (venue.primary_image_url ? [{ image_url: venue.primary_image_url }] : []);
 
   return (
     <div className="venue-details-page">
@@ -378,79 +414,85 @@ const VenueDetails = () => {
           <Link to="/venues">Venues Catalog</Link> &gt; <span>{venue.name}</span>
         </div>
 
-        {/* 1. Hero Header Banner */}
-        <div className="glass-card venue-hero-card">
-          <div className="hero-banner-placeholder">
-            <div className="hero-icon-badge">🏛️</div>
-            <span className="hero-city-tag">📍 {venue.city}, {venue.state}</span>
-          </div>
+        {/* 1. Photo Gallery + Summary */}
+        <section className="details-hero-section">
+          <VenueImageGallery key={venueId} images={galleryImages} name={venue.name} />
 
-          <div className="venue-hero-content">
-            <div className="venue-title-row">
-              <div>
+          <div className="glass-card details-summary-card">
+            <div className="details-summary-top">
+              <div className="details-summary-main">
+                <div className="details-summary-badges">
+                  <PricingBadge pricingType={venue.pricing_type} variant="detail" />
+                  <span className="details-type-pill">
+                    <BuildingIcon size={14} />
+                    {getVenueTypeLabel(venue.venue_type)}
+                  </span>
+                </div>
+
                 <h1 className="venue-title-name">{venue.name}</h1>
                 <p className="venue-address-text">
-                  📍 {[venue.address, venue.city, venue.state, venue.pincode].filter(Boolean).join(', ')}
+                  <MapPinIcon size={16} />
+                  {[venue.address, venue.city, venue.state, venue.pincode].filter(Boolean).join(', ')}
                 </p>
               </div>
-              
+
               <div className="hero-actions-group">
                 <button
                   type="button"
-                  className={`btn ${isWishlisted ? 'btn-primary' : 'btn-secondary'}`}
+                  className={`details-action-btn ${isWishlisted ? 'is-active' : ''}`}
                   onClick={handleToggleWishlist}
                   disabled={wishlistLoading}
-                  title="Add to Wishlist"
                 >
-                  {isWishlisted ? '❤️ In Wishlist' : '🤍 Add to Wishlist'}
+                  <HeartIcon size={17} filled={isWishlisted} />
+                  {isWishlisted ? 'Saved' : 'Save venue'}
                 </button>
 
                 <button
                   type="button"
-                  className={`btn ${isInCompare ? 'btn-outline' : 'btn-secondary'}`}
+                  className={`details-action-btn ${isInCompare ? 'is-active' : ''}`}
                   onClick={handleToggleCompare}
-                  title="Add to Compare"
                 >
-                  {isInCompare ? '✓ In Compare List' : '⚖️ Add to Compare'}
+                  <CompareIcon size={17} />
+                  {isInCompare ? 'In comparison' : 'Compare'}
                 </button>
               </div>
             </div>
 
-            {/* Quick Specs Highlight */}
-            <div className="quick-specs-bar">
-              <div className="quick-spec-item">
-                <span className="spec-label">Capacity Range</span>
-                <span className="spec-value">{venue.capacity_min} - {venue.capacity_max} Guests</span>
+            <div className="details-summary-bottom">
+              <div className="quick-specs-bar">
+                <div className="quick-spec-item">
+                  <span className="spec-label">Starting price</span>
+                  <span className="spec-value price-highlight">{formatCurrency(venue.base_price)}</span>
+                </div>
+
+                <div className="quick-spec-item">
+                  <span className="spec-label">Capacity</span>
+                  <span className="spec-value">
+                    <UsersIcon size={16} />
+                    {Number(venue.capacity_min).toLocaleString()}–{Number(venue.capacity_max).toLocaleString()} guests
+                  </span>
+                </div>
+
+                <div className="quick-spec-item">
+                  <span className="spec-label">Rating</span>
+                  <span className="spec-value rating-highlight">
+                    <StarIcon size={16} filled={reviewsData.average_rating > 0} />
+                    {reviewsData.average_rating > 0 ? reviewsData.average_rating : 'New'}
+                    <small>({reviewsData.total_reviews} {reviewsData.total_reviews === 1 ? 'review' : 'reviews'})</small>
+                  </span>
+                </div>
               </div>
 
-              <div className="quick-spec-item">
-                <span className="spec-label">Starting Base Price</span>
-                <span className="spec-value price-highlight">{formatCurrency(venue.base_price)}</span>
-              </div>
-
-              <div className="quick-spec-item">
-                <span className="spec-label">Average Rating</span>
-                <span className="spec-value rating-highlight">
-                  ⭐ {reviewsData.average_rating > 0 ? `${reviewsData.average_rating} / 5` : 'New Venue'} 
-                  <small style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                    ({reviewsData.total_reviews} {reviewsData.total_reviews === 1 ? 'review' : 'reviews'})
-                  </small>
-                </span>
-              </div>
-            </div>
-
-            {/* CTA Banner Row */}
-            <div className="cta-banner-row">
-              <button 
-                type="button" 
+              <button
+                type="button"
                 className="btn btn-primary cta-quote-btn"
                 onClick={handleOpenQuoteModal}
               >
-                📝 Request Instant Quotation
+                Request Quotation
               </button>
             </div>
           </div>
-        </div>
+        </section>
 
         {/* Details Grid Layout (Main Content + Sidebar) */}
         <div className="details-layout">
@@ -472,7 +514,7 @@ const VenueDetails = () => {
                 <div className="event-types-list">
                   {event_types.map((et) => (
                     <span key={et.id} className="event-type-badge">
-                      🎉 {et.name}
+                      {et.name}
                     </span>
                   ))}
                 </div>
@@ -544,9 +586,10 @@ const VenueDetails = () => {
             {/* 6. Customer Reviews */}
             <section className="glass-card details-section">
               <div className="reviews-header-row">
-                <h2 className="section-heading">Customer Reviews & Ratings</h2>
+                    <h2 className="section-heading">Customer Reviews &amp; Ratings</h2>
                 <span className="reviews-summary-badge">
-                  ⭐ {reviewsData.average_rating > 0 ? reviewsData.average_rating : '0.0'} ({reviewsData.total_reviews} {reviewsData.total_reviews === 1 ? 'review' : 'reviews'})
+                  <StarIcon size={14} filled />
+                  {reviewsData.average_rating > 0 ? reviewsData.average_rating : '0.0'} ({reviewsData.total_reviews} {reviewsData.total_reviews === 1 ? 'review' : 'reviews'})
                 </span>
               </div>
 
@@ -586,7 +629,7 @@ const VenueDetails = () => {
             
             {/* 5. Date Availability Checker Widget */}
             <div className="glass-card sidebar-widget">
-              <h3 className="widget-title">📅 Check Date Availability</h3>
+              <h3 className="widget-title">Check Date Availability</h3>
               <p className="widget-subtitle">
                 Select your intended event date to check real-time availability:
               </p>
@@ -670,9 +713,23 @@ const VenueDetails = () => {
                 style={{ width: '100%', marginTop: '1rem' }}
                 onClick={handleOpenQuoteModal}
               >
-                📝 Request Quotation
+                Request Quotation
               </button>
             </div>
+
+            {owner && (
+              <div className="glass-card sidebar-widget owner-widget">
+                <h3 className="widget-title">Hosted by {owner.full_name}</h3>
+                <p className="widget-subtitle">
+                  {owner.member_since ? `Member since ${owner.member_since}` : 'Verified WeBook host'}
+                </p>
+                {owner.phone && (
+                  <a href={`tel:${owner.phone}`} className="owner-contact-link">
+                    Contact host: {owner.phone}
+                  </a>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

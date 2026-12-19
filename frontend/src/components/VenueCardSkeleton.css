@@ -1,0 +1,68 @@
+.venue-card-skeleton {
+  pointer-events: none;
+}
+
+.venue-card-skeleton-media {
+  height: 168px;
+  border-radius: 0;
+}
+
+.venue-card-skeleton-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 16px 16px;
+}
+
+.venue-card-skeleton-line {
+  height: 12px;
+  border-radius: 7px;
+}
+
+.venue-card-skeleton-title {
+  width: 72%;
+  height: 18px;
+}
+
+.venue-card-skeleton-meta {
+  width: 55%;
+  height: 11px;
+}
+
+.venue-card-skeleton-chips {
+  display: flex;
+  gap: 6px;
+}
+
+.venue-card-skeleton-chip {
+  width: 64px;
+  height: 22px;
+  border-radius: 999px;
+}
+
+.venue-card-skeleton-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 3px;
+  padding-top: 11px;
+  border-top: 1px solid #edf1f7;
+}
+
+.venue-card-skeleton-price {
+  width: 82px;
+  height: 11px;
+  border-radius: 6px;
+}
+
+.venue-card-skeleton-button {
+  width: 76px;
+  height: 14px;
+  border-radius: 6px;
+}
+
+@media (max-width: 520px) {
+  .venue-card-skeleton-media {
+    height: 190px;
+  }
+}

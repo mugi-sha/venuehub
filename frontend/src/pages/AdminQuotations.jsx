@@ -2,7 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { isLoggedIn, getUser } from '../utils/auth';
+import { formatRwf } from '../utils/format';
 import AdminSidebar from '../components/AdminSidebar';
+import {
+  AlertTriangleIcon,
+  MenuIcon,
+  RefreshIcon,
+  XIcon,
+} from '../components/Icons';
 import './AdminDashboard.css';
 import './AdminUsers.css';
 import './AdminBookings.css';
@@ -84,7 +91,7 @@ const AdminQuotations = () => {
               className="admin-mobile-toggle-btn"
               onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
             >
-              ☰
+              <MenuIcon size={18} />
             </button>
             <div>
               <h1 className="admin-page-title">Quotations Monitoring</h1>
@@ -93,13 +100,13 @@ const AdminQuotations = () => {
           </div>
 
           <button className="btn btn-secondary btn-sm" onClick={fetchQuotations} disabled={loading}>
-            🔄 Refresh
+            <RefreshIcon size={14} /> Refresh
           </button>
         </div>
 
         {errorMessage && (
           <div className="alert alert-error" style={{ marginBottom: '20px' }}>
-            <span>⚠️ {errorMessage}</span>
+            <span><AlertTriangleIcon size={15} /> {errorMessage}</span>
           </div>
         )}
 
@@ -178,7 +185,7 @@ const AdminQuotations = () => {
                         <td>{q.event_date}</td>
                         <td>{q.guest_count} guests</td>
                         <td className="font-mono font-semibold">
-                          {q.total_amount ? `₹${q.total_amount.toLocaleString()}` : '—'}
+                          {q.total_amount ? formatRwf(q.total_amount) : 'Pending'}
                         </td>
                         <td>
                           <span className={`status-pill status-${q.status}`}>
@@ -207,8 +214,10 @@ const AdminQuotations = () => {
           <div className="modal-backdrop" onClick={() => setSelectedQuotation(null)}>
             <div className="modal-content admin-detail-modal" onClick={e => e.stopPropagation()}>
               <div className="modal-header">
-                <h3>Quotation Details — #{selectedQuotation.id}</h3>
-                <button className="modal-close" onClick={() => setSelectedQuotation(null)}>✕</button>
+                <h3>Quotation Details - #{selectedQuotation.id}</h3>
+                <button className="modal-close" onClick={() => setSelectedQuotation(null)} aria-label="Close quotation details">
+                  <XIcon size={16} />
+                </button>
               </div>
 
               <div className="modal-body">
@@ -250,7 +259,7 @@ const AdminQuotations = () => {
                   <div className="detail-item">
                     <span className="detail-label">Total Amount</span>
                     <span className="detail-value font-mono font-semibold" style={{ color: '#10b981', fontSize: '18px' }}>
-                      {selectedQuotation.total_amount ? `₹${selectedQuotation.total_amount.toLocaleString()}` : 'Awaiting Price Quote'}
+                      {selectedQuotation.total_amount ? formatRwf(selectedQuotation.total_amount) : 'Awaiting price quote'}
                     </span>
                   </div>
                   <div className="detail-item">

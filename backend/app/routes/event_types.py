@@ -86,9 +86,9 @@ def create_event_type():
                 }), 409
 
             # 6. Insert new event type using parameterized query
+            from app.database import insert_returning_id
             insert_sql = "INSERT INTO event_types (name, description) VALUES (%s, %s)"
-            cursor.execute(insert_sql, (name, description))
-            new_id = cursor.lastrowid
+            new_id = insert_returning_id(cursor, insert_sql, (name, description))
 
         return jsonify({
             "status": "success",

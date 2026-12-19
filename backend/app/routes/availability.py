@@ -95,12 +95,21 @@ def save_availability(venue_id):
                     "message": "Booked dates cannot be manually changed."
                 }), 400
 
-            # 6. Insert or update availability record (ON DUPLICATE KEY UPDATE)
-            upsert_sql = """
-                INSERT INTO availability (venue_id, date, status, notes)
-                VALUES (%s, %s, %s, %s)
-                ON DUPLICATE KEY UPDATE status = VALUES(status), notes = VALUES(notes)
-            """
+            # 6. Insert or update availability record
+            from app.database import get_db_engine
+            if get_db_engine() == 'postgresql':
+                upsert_sql = """
+                    INSERT INTO availability (venue_id, date, status, notes)
+                    VALUES (%s, %s, %s::availability_status_enum, %s)
+                    ON CONFLICT (venue_id, date)
+                    DO UPDATE SET status = EXCLUDED.status, notes = EXCLUDED.notes, updated_at = NOW()
+                """
+            else:
+                upsert_sql = """
+                    INSERT INTO availability (venue_id, date, status, notes)
+                    VALUES (%s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE status = VALUES(status), notes = VALUES(notes)
+                """
             cursor.execute(upsert_sql, (venue_id, date_str, status, notes))
 
         return jsonify({

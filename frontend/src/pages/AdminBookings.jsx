@@ -2,7 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { isLoggedIn, getUser } from '../utils/auth';
+import { formatRwf } from '../utils/format';
 import AdminSidebar from '../components/AdminSidebar';
+import {
+  AlertTriangleIcon,
+  MenuIcon,
+  RefreshIcon,
+  XIcon,
+} from '../components/Icons';
 import './AdminDashboard.css';
 import './AdminUsers.css';
 import './AdminBookings.css';
@@ -82,7 +89,7 @@ const AdminBookings = () => {
               className="admin-mobile-toggle-btn"
               onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
             >
-              ☰
+              <MenuIcon size={18} />
             </button>
             <div>
               <h1 className="admin-page-title">Platform Bookings Monitoring</h1>
@@ -91,13 +98,13 @@ const AdminBookings = () => {
           </div>
 
           <button className="btn btn-secondary btn-sm" onClick={fetchBookings} disabled={loading}>
-            🔄 Refresh
+            <RefreshIcon size={14} /> Refresh
           </button>
         </div>
 
         {errorMessage && (
           <div className="alert alert-error" style={{ marginBottom: '20px' }}>
-            <span>⚠️ {errorMessage}</span>
+            <span><AlertTriangleIcon size={15} /> {errorMessage}</span>
           </div>
         )}
 
@@ -172,7 +179,7 @@ const AdminBookings = () => {
                         <td className="font-semibold">{b.venue_name || `Venue #${b.venue_id}`}</td>
                         <td>{b.event_date}</td>
                         <td>{b.guest_count} guests</td>
-                        <td className="font-mono font-semibold">₹{b.total_amount?.toLocaleString()}</td>
+                        <td className="font-mono font-semibold">{formatRwf(b.total_amount)}</td>
                         <td>
                           <span className={`status-pill status-${b.status}`}>
                             {b.status}
@@ -203,8 +210,10 @@ const AdminBookings = () => {
           <div className="modal-backdrop" onClick={() => setSelectedBooking(null)}>
             <div className="modal-content admin-detail-modal" onClick={e => e.stopPropagation()}>
               <div className="modal-header">
-                <h3>Booking Details — #{selectedBooking.id}</h3>
-                <button className="modal-close" onClick={() => setSelectedBooking(null)}>✕</button>
+                <h3>Booking Details - #{selectedBooking.id}</h3>
+                <button className="modal-close" onClick={() => setSelectedBooking(null)} aria-label="Close booking details">
+                  <XIcon size={16} />
+                </button>
               </div>
 
               <div className="modal-body">
@@ -242,7 +251,7 @@ const AdminBookings = () => {
                   <div className="detail-item">
                     <span className="detail-label">Total Amount</span>
                     <span className="detail-value font-mono font-semibold" style={{ color: '#10b981', fontSize: '18px' }}>
-                      ₹{selectedBooking.total_amount?.toLocaleString()}
+                      {formatRwf(selectedBooking.total_amount)}
                     </span>
                   </div>
                   <div className="detail-item">

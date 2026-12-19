@@ -1,0 +1,103 @@
+.comparison-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 1150;
+  width: min(620px, calc(100% - 32px));
+  transform: translateX(-50%);
+  animation: comparisonUp 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.comparison-bar-inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid #dce5f3;
+  border-radius: 14px;
+  background: rgba(16, 43, 85, 0.97);
+  color: #ffffff;
+  box-shadow: 0 18px 40px rgba(10, 27, 55, 0.28);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.comparison-bar-icon {
+  display: inline-flex;
+  color: #8fb0ff;
+}
+
+.comparison-bar-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  font-size: 0.82rem;
+}
+
+.comparison-bar-text strong {
+  color: #ffffff;
+}
+
+.comparison-bar-text small {
+  margin-top: 1px;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 0.68rem;
+}
+
+.comparison-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.comparison-bar-view {
+  padding: 8px 15px;
+  border-radius: 7px;
+  background: #2155f5;
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.comparison-bar-view:hover {
+  background: #3a6bff;
+}
+
+.comparison-bar-clear {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 50%;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.comparison-bar-clear:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+@keyframes comparisonUp {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (max-width: 560px) {
+  .comparison-bar-text small {
+    display: none;
+  }
+
+  .comparison-bar-view {
+    padding: 8px 11px;
+  }
+}

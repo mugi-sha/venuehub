@@ -1,7 +1,25 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../services/api';
-import { isLoggedIn, getUser, logout } from '../utils/auth';
+import { isLoggedIn, getUser } from '../utils/auth';
+import { formatRwf } from '../utils/format';
+import CustomerShell from '../components/CustomerShell';
+import {
+  AlertTriangleIcon,
+  ArrowLeftIcon,
+  BuildingIcon,
+  CalendarCheckIcon,
+  CalendarIcon,
+  CheckIcon,
+  EyeIcon,
+  InfoIcon,
+  MapPinIcon,
+  RefreshIcon,
+  TagIcon,
+  UsersIcon,
+  XIcon,
+} from '../components/Icons';
+import './Dashboard.css';
 import './MyQuotations.css';
 
 const MyQuotations = () => {
@@ -42,7 +60,6 @@ const MyQuotations = () => {
 
   // Toast Notification State
   const [toastNotice, setToastNotice] = useState({ type: '', text: '' });
-  const [sidebarMobileOpen, setSidebarMobileOpen] = useState(false);
 
   // 1. Fetch Customer Quotations List
   const fetchQuotations = async () => {
@@ -139,7 +156,7 @@ const MyQuotations = () => {
         }
 
         triggerToast('success', type === 'accept' 
-          ? '✓ Quotation accepted successfully! You can now book this venue.' 
+          ? (res.data?.data?.booking_id ? 'Quotation accepted and booking confirmed.' : 'Quotation accepted successfully.')
           : 'Quotation request declined.'
         );
 
@@ -170,7 +187,7 @@ const MyQuotations = () => {
     try {
       const res = await api.post('/bookings', { quotation_id: bookModal.id });
       if (res.data && res.data.status === 'success') {
-        triggerToast('success', '🎉 Booking confirmed successfully!');
+        triggerToast('success', 'Booking confirmed successfully.');
         const createdBooking = res.data.data;
         setBookModal(null);
         fetchQuotations();
@@ -195,11 +212,6 @@ const MyQuotations = () => {
     }, 4000);
   };
 
-  const handleLogout = () => {
-    logout();
-    navigate('/', { replace: true });
-  };
-
   // Filtering Logic
   const filteredQuotations = quotations.filter(q => {
     if (statusFilter === 'all') return true;
@@ -208,9 +220,7 @@ const MyQuotations = () => {
 
   // Formatting Helpers
   const formatCurrency = (amount) => {
-    return amount != null && amount > 0 
-      ? `₹${Number(amount).toLocaleString('en-IN')}` 
-      : 'Quote Pending';
+    return amount != null && Number(amount) > 0 ? formatRwf(amount) : 'Quote pending';
   };
 
   const getStatusBadgeClass = (status) => {
@@ -243,7 +253,7 @@ const MyQuotations = () => {
   if (!currentUser) return null;
 
   return (
-    <div className="my-quotations-page">
+    <>
       {/* Toast Notice Banner */}
       {toastNotice.text && (
         <div className={`toast-notice toast-${toastNotice.type}`}>
@@ -251,73 +261,25 @@ const MyQuotations = () => {
         </div>
       )}
 
-      <div className="container dashboard-container">
-        
-        {/* Mobile Sidebar Toggle Button */}
-        <button
-          className="dashboard-mobile-toggle"
-          onClick={() => setSidebarMobileOpen(!sidebarMobileOpen)}
-        >
-          {sidebarMobileOpen ? '✕ Close Sidebar' : '☰ Dashboard Menu'}
-        </button>
-
-        {/* 1. Sidebar Navigation */}
-        <aside className={`dashboard-sidebar glass-card ${sidebarMobileOpen ? 'is-open' : ''}`}>
-          <div className="sidebar-profile">
-            <div className="profile-avatar">
-              {currentUser.full_name ? currentUser.full_name[0].toUpperCase() : 'C'}
-            </div>
-            <div className="profile-info">
-              <h3 className="profile-name">{currentUser.full_name}</h3>
-              <span className="profile-role-badge">Customer</span>
-            </div>
-          </div>
-
-          <nav className="sidebar-nav">
-            <ul>
-              <li>
-                <Link to="/dashboard" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  📊 Overview
-                </Link>
-              </li>
-              <li>
-                <Link to="/dashboard/bookings" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  📅 My Bookings
-                </Link>
-              </li>
-              <li>
-                <button type="button" className="sidebar-link active">
-                  📝 My Quotations ({quotations.length})
-                </button>
-              </li>
-              <li>
-                <Link to="/dashboard/wishlist" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  ❤️ Wishlist
-                </Link>
-              </li>
-              <li>
-                <Link to="/dashboard/notifications" className="sidebar-link" onClick={() => setSidebarMobileOpen(false)}>
-                  🔔 Notifications
-                </Link>
-              </li>
-            </ul>
-          </nav>
-
-          <div className="sidebar-footer">
-            <button type="button" className="btn btn-secondary btn-block" onClick={handleLogout}>
-              Logout
-            </button>
-          </div>
-        </aside>
-
-        {/* 2. Main Content */}
-        <main className="dashboard-main-content">
-          
+      <CustomerShell
+        active="quotations"
+        pageLabel="Quotations"
+        statusLabel={loading ? 'Syncing' : 'Up to date'}
+        counts={{ quotations: quotations.length }}
+        onRefresh={fetchQuotations}
+        refreshing={loading}
+        actions={
+          <Link to="/venues" className="customer-primary-btn">
+            <EyeIcon size={15} />
+            Request a quote
+          </Link>
+        }
+      >
           {/* Header Bar */}
           <div className="glass-card page-header-card">
             <div className="header-top-row">
               <Link to="/dashboard" className="back-link">
-                ← Back to Dashboard
+                <ArrowLeftIcon size={14} /> Back to dashboard
               </Link>
             </div>
             <h1 className="page-header-title">
@@ -331,14 +293,15 @@ const MyQuotations = () => {
           {/* Error Banner */}
           {errorMessage && (
             <div className="glass-card filter-validation-error" style={{ marginBottom: '1.5rem' }}>
-              ⚠️ {errorMessage}
+              <AlertTriangleIcon size={16} />
+              <span>{errorMessage}</span>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={fetchQuotations}
                 style={{ marginLeft: '1rem' }}
               >
-                🔄 Try Again
+                <RefreshIcon size={13} /> Try again
               </button>
             </div>
           )}
@@ -403,16 +366,20 @@ const MyQuotations = () => {
                 <div key={q.id} className="glass-card quotation-full-card">
                   <div className="qcard-header">
                     <div className="qcard-title-group">
-                      <span className="qcard-icon">🏰</span>
+                      <span className="qcard-icon">
+                        <BuildingIcon size={22} />
+                      </span>
                       <div>
                         <h3 className="qcard-venue-name">{q.venue_name || `Venue #${q.venue_id}`}</h3>
-                        <span className="qcard-location">📍 {q.venue_city || 'Location N/A'}</span>
+                        <span className="qcard-location">
+                          <MapPinIcon size={12} /> {q.venue_city || 'Location not provided'}
+                        </span>
                       </div>
                     </div>
 
                     <div className="qcard-status-box">
                       <span className={`status-pill ${getStatusBadgeClass(q.status)}`}>
-                        ● {getStatusLabel(q.status)}
+                        {getStatusLabel(q.status)}
                       </span>
                     </div>
                   </div>
@@ -420,17 +387,23 @@ const MyQuotations = () => {
                   <div className="qcard-body-grid">
                     <div className="qspec-item">
                       <span className="qspec-label">Event Type</span>
-                      <span className="qspec-val">🎉 {q.event_type_name || 'Event'}</span>
+                      <span className="qspec-val">
+                        <TagIcon size={12} /> {q.event_type_name || 'Event'}
+                      </span>
                     </div>
 
                     <div className="qspec-item">
                       <span className="qspec-label">Planned Event Date</span>
-                      <span className="qspec-val">📅 {q.event_date}</span>
+                      <span className="qspec-val">
+                        <CalendarIcon size={12} /> {q.event_date}
+                      </span>
                     </div>
 
                     <div className="qspec-item">
                       <span className="qspec-label">Guest Capacity</span>
-                      <span className="qspec-val">👥 {q.guest_count} Guests</span>
+                      <span className="qspec-val">
+                        <UsersIcon size={12} /> {q.guest_count} guests
+                      </span>
                     </div>
 
                     <div className="qspec-item">
@@ -452,7 +425,7 @@ const MyQuotations = () => {
                       className="btn btn-secondary"
                       onClick={() => handleOpenDetails(q.id)}
                     >
-                      🔍 View Details & Items
+                      <EyeIcon size={14} /> View details &amp; items
                     </button>
 
                     {q.status === 'quoted' && (
@@ -462,7 +435,7 @@ const MyQuotations = () => {
                           className="btn btn-primary"
                           onClick={() => handleAcceptQuotation(q)}
                         >
-                          ✓ Accept Quotation
+                          <CheckIcon size={14} /> Accept quotation
                         </button>
                         <button
                           type="button"
@@ -470,7 +443,7 @@ const MyQuotations = () => {
                           style={{ color: '#fca5a5', borderColor: 'rgba(239,68,68,0.4)' }}
                           onClick={() => handleRejectQuotation(q)}
                         >
-                          ✕ Decline
+                          <XIcon size={14} /> Decline
                         </button>
                       </div>
                     )}
@@ -482,7 +455,7 @@ const MyQuotations = () => {
                         style={{ background: 'linear-gradient(135deg, #10b981, #059669)', border: 'none' }}
                         onClick={() => handleOpenBookModal(q)}
                       >
-                        ⚡ Book Now
+                        <CalendarCheckIcon size={14} /> Book now
                       </button>
                     )}
                   </div>
@@ -491,7 +464,9 @@ const MyQuotations = () => {
             </div>
           ) : (
             <div className="glass-card empty-quotations-card">
-              <div className="empty-qicon">📝</div>
+              <div className="empty-qicon">
+                <TagIcon size={24} />
+              </div>
               <h3 className="empty-qtitle">
                 {statusFilter === 'all' ? 'No Quotation Requests Yet' : `No ${getStatusLabel(statusFilter)} Quotations`}
               </h3>
@@ -501,13 +476,12 @@ const MyQuotations = () => {
                   : `You currently have no quotation requests with status "${getStatusLabel(statusFilter)}".`}
               </p>
               <Link to="/venues" className="btn btn-primary" style={{ marginTop: '0.5rem' }}>
-                🔍 Find Venues to Quote
+                <EyeIcon size={14} /> Find venues to quote
               </Link>
             </div>
           )}
 
-        </main>
-      </div>
+      </CustomerShell>
 
       {/* 5. Quotation Details & Itemized Pricing Modal */}
       {selectedQuotationId && (
@@ -525,7 +499,7 @@ const MyQuotations = () => {
                 )}
               </div>
               <button type="button" className="modal-close-btn" onClick={handleCloseDetails}>
-                ✕
+                <XIcon size={16} />
               </button>
             </div>
 
@@ -536,7 +510,7 @@ const MyQuotations = () => {
               </div>
             ) : detailsError ? (
               <div className="filter-validation-error">
-                ⚠️ {detailsError}
+                <AlertTriangleIcon size={15} /> {detailsError}
               </div>
             ) : detailsData ? (
               <div className="qdetails-body">
@@ -561,7 +535,7 @@ const MyQuotations = () => {
                   <div className="qmeta-item">
                     <span className="qmeta-label">Status</span>
                     <span className={`status-pill ${getStatusBadgeClass(detailsData.status)}`}>
-                      ● {getStatusLabel(detailsData.status)}
+                      {getStatusLabel(detailsData.status)}
                     </span>
                   </div>
                 </div>
@@ -591,9 +565,9 @@ const MyQuotations = () => {
                           {detailsData.items.map((item) => (
                             <tr key={item.id}>
                               <td>{item.item_name}</td>
-                              <td>₹{Number(item.unit_price).toLocaleString('en-IN')}</td>
+                              <td>{formatCurrency(item.unit_price)}</td>
                               <td>{item.quantity}</td>
-                              <td className="price-cell">₹{Number(item.total_price).toLocaleString('en-IN')}</td>
+                              <td className="price-cell">{formatCurrency(item.total_price)}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -631,7 +605,7 @@ const MyQuotations = () => {
                           handleRejectQuotation(detailsData);
                         }}
                       >
-                        ✕ Decline Quote
+                        <XIcon size={14} /> Decline quote
                       </button>
 
                       <button
@@ -642,7 +616,7 @@ const MyQuotations = () => {
                           handleAcceptQuotation(detailsData);
                         }}
                       >
-                        ✓ Accept Quotation
+                        <CheckIcon size={14} /> Accept quotation
                       </button>
                     </>
                   )}
@@ -657,7 +631,7 @@ const MyQuotations = () => {
                         handleOpenBookModal(detailsData);
                       }}
                     >
-                      ⚡ Book Now
+                      <CalendarCheckIcon size={14} /> Book now
                     </button>
                   )}
                 </div>
@@ -673,10 +647,10 @@ const MyQuotations = () => {
           <div className="glass-card modal-content confirm-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2 className="modal-title">
-                {confirmDialog.type === 'accept' ? '✓ Accept Quotation?' : '✕ Decline Quotation?'}
+                {confirmDialog.type === 'accept' ? 'Accept this quotation?' : 'Decline this quotation?'}
               </h2>
               <button type="button" className="modal-close-btn" onClick={() => setConfirmDialog(null)}>
-                ✕
+                <XIcon size={16} />
               </button>
             </div>
 
@@ -728,18 +702,18 @@ const MyQuotations = () => {
           <div className="glass-card modal-content confirm-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
-                <h2 className="modal-title">🏰 Confirm Venue Booking</h2>
+                <h2 className="modal-title">Confirm venue booking</h2>
                 <span className="modal-subtitle-venue">For {bookModal.venue_name || `Venue #${bookModal.venue_id}`}</span>
               </div>
               <button type="button" className="modal-close-btn" onClick={() => setBookModal(null)}>
-                ✕
+                <XIcon size={16} />
               </button>
             </div>
 
             <div className="confirm-body">
               {bookingError && (
                 <div className="filter-validation-error" style={{ marginBottom: '1rem' }}>
-                  ⚠️ {bookingError}
+                  <AlertTriangleIcon size={15} /> {bookingError}
                 </div>
               )}
 
@@ -759,22 +733,26 @@ const MyQuotations = () => {
                 </div>
                 <div>
                   <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'block' }}>Event Date</span>
-                  <strong>📅 {bookModal.event_date}</strong>
+                  <strong>
+                    <CalendarIcon size={13} /> {bookModal.event_date}
+                  </strong>
                 </div>
                 <div>
                   <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'block' }}>Guest Count</span>
-                  <strong>👥 {bookModal.guest_count} Guests</strong>
+                  <strong>
+                    <UsersIcon size={13} /> {bookModal.guest_count} guests
+                  </strong>
                 </div>
                 <div>
                   <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'block' }}>Accepted Total Amount</span>
                   <strong style={{ color: 'var(--accent-glow)', fontSize: '1.1rem' }}>
-                    ₹{Number(bookModal.total_amount).toLocaleString('en-IN')}
+                    {formatCurrency(bookModal.total_amount)}
                   </strong>
                 </div>
               </div>
 
               <p className="confirm-text" style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                ℹ️ Confirming this booking will reserve the venue for your event date. The date status will be updated to "booked" in the system.
+                <InfoIcon size={15} /> Confirming this booking will reserve the venue for your event date. The date status will be updated to "booked" in the system.
               </p>
             </div>
 
@@ -794,13 +772,19 @@ const MyQuotations = () => {
                 onClick={handleConfirmBooking}
                 disabled={bookingSubmitting}
               >
-                {bookingSubmitting ? 'Confirming Booking...' : '✓ Confirm & Book Now'}
+                {bookingSubmitting ? (
+                  'Confirming booking...'
+                ) : (
+                  <>
+                    <CheckIcon size={14} /> Confirm &amp; book now
+                  </>
+                )}
               </button>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 };
 

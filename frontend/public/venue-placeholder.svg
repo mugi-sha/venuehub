@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560" role="img" aria-label="Venue photo placeholder">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eaf0ff"/>
+      <stop offset="0.55" stop-color="#f7f9fc"/>
+      <stop offset="1" stop-color="#e7f8f5"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2155F5"/>
+      <stop offset="1" stop-color="#102B55"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="560" fill="url(#bg)"/>
+  <circle cx="660" cy="110" r="70" fill="#ffffff" opacity="0.75"/>
+  <circle cx="126" cy="452" r="110" fill="#10B7A7" opacity="0.08"/>
+  <g transform="translate(260 170)">
+    <path d="M30 180h220v-98L140 22 30 82z" fill="url(#roof)"/>
+    <path d="M78 180v-68a62 62 0 0 1 124 0v68" fill="#ffffff" opacity="0.94"/>
+    <path d="M140 100v80" stroke="#cbd8f6" stroke-width="8"/>
+    <path d="M78 146h124" stroke="#cbd8f6" stroke-width="8"/>
+    <circle cx="140" cy="57" r="16" fill="#10B7A7"/>
+    <path d="M0 180h280" stroke="#2155F5" stroke-width="10" stroke-linecap="round" opacity="0.18"/>
+  </g>
+  <text x="400" y="455" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="700" fill="#102B55" opacity="0.72">Venue photo coming soon</text>
+</svg>

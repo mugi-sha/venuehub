@@ -78,9 +78,9 @@ def add_to_wishlist():
                 }), 409
 
             # 6. Insert record into wishlist
+            from app.database import insert_returning_id
             insert_sql = "INSERT INTO wishlist (customer_id, venue_id) VALUES (%s, %s)"
-            cursor.execute(insert_sql, (customer_id, venue_id))
-            wishlist_id = cursor.lastrowid
+            wishlist_id = insert_returning_id(cursor, insert_sql, (customer_id, venue_id))
             connection.commit()
 
         return jsonify({
@@ -133,8 +133,24 @@ def get_my_wishlist():
             # 3. Fetch customer wishlist joined with venue details
             sql = """
                 SELECT w.id, w.venue_id, v.name AS venue_name, v.city AS venue_city,
-                       v.address AS venue_address, v.base_price, v.capacity_min, v.capacity_max,
-                       DATE_FORMAT(w.created_at, '%%Y-%%m-%%d %%H:%%i:%%s') AS created_at
+                       v.address AS venue_address, v.state, v.pincode, v.description,
+                       v.base_price, v.capacity_min, v.capacity_max, v.pricing_type, v.venue_type,
+                       DATE_FORMAT(w.created_at, '%%Y-%%m-%%d %%H:%%i:%%s') AS created_at,
+                       (
+                           SELECT vi.image_url FROM venue_images vi
+                           WHERE vi.venue_id = v.id AND vi.moderation_status = 'approved'
+                           ORDER BY vi.is_primary DESC, vi.sort_order ASC, vi.id ASC
+                           LIMIT 1
+                       ) AS primary_image_url,
+                       (
+                           SELECT COUNT(*) FROM venue_images vi
+                           WHERE vi.venue_id = v.id AND vi.moderation_status = 'approved'
+                       ) AS image_count,
+                       COALESCE(
+                           (SELECT ROUND(AVG(r.rating), 1) FROM reviews r WHERE r.venue_id = v.id),
+                           0
+                       ) AS average_rating,
+                       (SELECT COUNT(*) FROM reviews r WHERE r.venue_id = v.id) AS review_count
                 FROM wishlist w
                 JOIN venues v ON w.venue_id = v.id
                 WHERE w.customer_id = %s
@@ -143,9 +159,11 @@ def get_my_wishlist():
             cursor.execute(sql, (customer_id,))
             wishlist_items = cursor.fetchall()
 
-            # Ensure DECIMAL base_price is converted to float
             for item in wishlist_items:
                 item['base_price'] = float(item['base_price'])
+                item['average_rating'] = float(item['average_rating'])
+                item['image_count'] = int(item['image_count'])
+                item['review_count'] = int(item['review_count'])
 
         return jsonify({
             "status": "success",

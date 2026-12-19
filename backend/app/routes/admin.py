@@ -1,9 +1,74 @@
 from flask import Blueprint, request, jsonify
 from app.database import get_db_connection
 from app.auth_utils import verify_request_token
+import hashlib
+import secrets
+import datetime
+import json
 
 # Create admin Blueprint
 admin_bp = Blueprint('admin', __name__)
+
+
+def _hash_invite_token(token: str) -> str:
+    return hashlib.sha256(token.encode('utf-8')).hexdigest()
+
+
+def _ensure_admin_invite_tables(cursor):
+    from app.database import get_db_engine
+    if get_db_engine() == 'postgresql':
+        return  # Neon schema already applied via migrations
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS admin_invitations (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            invited_email VARCHAR(100) NOT NULL,
+            full_name VARCHAR(100) NOT NULL,
+            token_hash CHAR(64) NOT NULL,
+            invited_by INT NULL,
+            status ENUM('pending', 'used', 'revoked', 'expired') NOT NULL DEFAULT 'pending',
+            expires_at DATETIME NOT NULL,
+            used_at DATETIME NULL,
+            used_by_user_id INT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uniq_admin_invitation_token_hash (token_hash),
+            INDEX idx_admin_invitation_email_status (invited_email, status),
+            INDEX idx_admin_invitation_status_expiry (status, expires_at),
+            CONSTRAINT fk_admin_invitation_invited_by FOREIGN KEY (invited_by) REFERENCES users(id) ON DELETE SET NULL,
+            CONSTRAINT fk_admin_invitation_used_by FOREIGN KEY (used_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS admin_audit_logs (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            actor_user_id INT NULL,
+            action VARCHAR(100) NOT NULL,
+            target_type VARCHAR(50) NULL,
+            target_id VARCHAR(100) NULL,
+            metadata_json JSON NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_admin_audit_actor (actor_user_id, created_at),
+            INDEX idx_admin_audit_action (action, created_at),
+            CONSTRAINT fk_admin_audit_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """)
+
+
+def _audit(cursor, actor_user_id, action, target_type=None, target_id=None, metadata=None):
+    cursor.execute(
+        '''INSERT INTO admin_audit_logs (actor_user_id, action, target_type, target_id, metadata_json)
+           VALUES (%s, %s, %s, %s, %s)''',
+        (actor_user_id, action, target_type, str(target_id) if target_id is not None else None,
+         json.dumps(metadata) if metadata is not None else None)
+    )
+
+
+def _expire_old_invitations(cursor):
+    cursor.execute(
+        "UPDATE admin_invitations SET status='expired' WHERE status='pending' AND expires_at < NOW()"
+    )
+
 
 
 def verify_admin_access():
@@ -102,7 +167,7 @@ def get_all_venues_admin():
                 SELECT v.id, v.owner_id, u.full_name AS owner_name, u.email AS owner_email,
                        v.name, v.description, v.address, v.city, v.state, v.pincode,
                        v.capacity_min, v.capacity_max, v.base_price, v.status, v.is_active,
-                       DATE_FORMAT(v.created_at, '%%Y-%%m-%%d %%H:%%i:%%s') AS created_at
+                       DATE_FORMAT(v.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
                 FROM venues v
                 LEFT JOIN users u ON v.owner_id = u.id
                 ORDER BY v.created_at DESC, v.id DESC
@@ -262,9 +327,18 @@ def get_all_users_admin():
     try:
         connection = get_db_connection()
         with connection.cursor() as cursor:
-            sql = """
-                SELECT id, full_name, email, phone, role, status,
-                       DATE_FORMAT(created_at, '%%Y-%%m-%%d %%H:%%i:%%s') AS created_at
+            from app.database import get_db_engine
+            if get_db_engine() == 'postgresql':
+                cursor.execute("SELECT column_name FROM information_schema.columns WHERE table_name='users' AND column_name='onboarding_status'")
+            else:
+                cursor.execute("SHOW COLUMNS FROM users LIKE 'onboarding_status'")
+            has_onboarding_status = cursor.fetchone() is not None
+            columns = "id, full_name, email, phone, role, status"
+            if has_onboarding_status:
+                columns += ", onboarding_status"
+            sql = f"""
+                SELECT {columns},
+                       DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
                 FROM users
                 ORDER BY created_at DESC, id DESC
             """
@@ -292,7 +366,9 @@ def update_user_status(user_id):
     Activate/Deactivate User Account Endpoint (Admin Only)
     PUT /api/admin/users/<user_id>/status
     Payload: { "status": "active" | "inactive" }
-    Prevents admin from deactivating their own account.
+    Prevents admin from deactivating their own account. Venue-owner accounts
+    must use /api/admin/owners/<user_id>/suspend|reactivate|revoke so that
+    onboarding_status and the administrative audit trail stay consistent.
     """
     payload, err_resp, err_code = verify_admin_access()
     if err_resp:
@@ -323,15 +399,48 @@ def update_user_status(user_id):
     try:
         connection = get_db_connection()
         with connection.cursor() as cursor:
-            cursor.execute("SELECT id, full_name, role FROM users WHERE id = %s", (user_id,))
+            _ensure_admin_invite_tables(cursor)
+        connection.begin()
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT id, full_name, role, status FROM users WHERE id = %s FOR UPDATE",
+                (user_id,)
+            )
             target_user = cursor.fetchone()
             if not target_user:
+                connection.rollback()
                 return jsonify({
                     "status": "error",
                     "message": "User not found"
                 }), 404
 
-            cursor.execute("UPDATE users SET status = %s WHERE id = %s", (new_status, user_id))
+            if target_user['role'] == 'venue_owner':
+                connection.rollback()
+                return jsonify({
+                    "status": "error",
+                    "message": (
+                        "Venue-owner access must be changed from Owner Access so suspension, "
+                        "reactivation and revocation are recorded consistently."
+                    )
+                }), 409
+
+            previous_status = target_user['status']
+            if previous_status != new_status:
+                cursor.execute("UPDATE users SET status = %s WHERE id = %s", (new_status, user_id))
+                now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+                _audit(
+                    cursor,
+                    current_admin_id,
+                    'user_status_changed',
+                    'user',
+                    user_id,
+                    {
+                        'previous_status': previous_status,
+                        'new_status': new_status,
+                        'timestamp': now.isoformat(),
+                    },
+                )
+        connection.commit()
 
         return jsonify({
             "status": "success",
@@ -342,11 +451,12 @@ def update_user_status(user_id):
             }
         }), 200
 
-    except Exception as e:
+    except Exception:
+        if connection:
+            connection.rollback()
         return jsonify({
             "status": "error",
-            "message": "An error occurred while updating user status",
-            "details": str(e)
+            "message": "An error occurred while updating user status"
         }), 500
     finally:
         if connection:
@@ -370,9 +480,9 @@ def get_all_bookings_admin_endpoint():
             sql = """
                 SELECT b.id, b.customer_id, cu.full_name AS customer_name, cu.email AS customer_email,
                        b.venue_id, v.name AS venue_name, b.quotation_id,
-                       DATE_FORMAT(b.event_date, '%%Y-%%m-%%d') AS event_date,
+                       DATE_FORMAT(b.event_date, '%Y-%m-%d') AS event_date,
                        b.guest_count, b.total_amount, b.status,
-                       DATE_FORMAT(b.created_at, '%%Y-%%m-%%d %%H:%%i:%%s') AS created_at
+                       DATE_FORMAT(b.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
                 FROM bookings b
                 LEFT JOIN users cu ON b.customer_id = cu.id
                 LEFT JOIN venues v ON b.venue_id = v.id
@@ -418,9 +528,9 @@ def get_all_quotations_admin_endpoint():
                 SELECT q.id, q.customer_id, cu.full_name AS customer_name, cu.email AS customer_email,
                        q.venue_id, v.name AS venue_name,
                        q.event_type_id, et.name AS event_type_name,
-                       DATE_FORMAT(q.event_date, '%%Y-%%m-%%d') AS event_date,
+                       DATE_FORMAT(q.event_date, '%Y-%m-%d') AS event_date,
                        q.guest_count, q.total_amount, q.status,
-                       DATE_FORMAT(q.created_at, '%%Y-%%m-%%d %%H:%%i:%%s') AS created_at
+                       DATE_FORMAT(q.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
                 FROM quotations q
                 LEFT JOIN users cu ON q.customer_id = cu.id
                 LEFT JOIN venues v ON q.venue_id = v.id
@@ -467,7 +577,7 @@ def get_all_reviews_admin_endpoint():
                 SELECT r.id, r.booking_id, r.venue_id, v.name AS venue_name,
                        r.customer_id, cu.full_name AS customer_name,
                        r.rating, r.comment,
-                       DATE_FORMAT(r.created_at, '%%Y-%%m-%%d %%H:%%i:%%s') AS created_at
+                       DATE_FORMAT(r.created_at, '%Y-%m-%d %H:%i:%s') AS created_at
                 FROM reviews r
                 LEFT JOIN users cu ON r.customer_id = cu.id
                 LEFT JOIN venues v ON r.venue_id = v.id
@@ -485,6 +595,83 @@ def get_all_reviews_admin_endpoint():
             "status": "error",
             "message": "An error occurred while fetching admin reviews",
             "details": str(e)
+        }), 500
+    finally:
+        if connection:
+            connection.close()
+
+
+@admin_bp.route('/audit-logs', methods=['GET'])
+def get_admin_audit_logs():
+    """
+    Admin audit trail visibility endpoint.
+    GET /api/admin/audit-logs?action=&actor_user_id=&limit=50&offset=0
+    """
+    payload, err_resp, err_code = verify_admin_access()
+    if err_resp:
+        return err_resp, err_code
+
+    try:
+        limit = min(max(int(request.args.get('limit', 50)), 1), 200)
+        offset = max(int(request.args.get('offset', 0)), 0)
+    except (TypeError, ValueError):
+        return jsonify({
+            "status": "error",
+            "message": "limit and offset must be integers"
+        }), 400
+
+    action = (request.args.get('action') or '').strip()[:100]
+    actor_raw = request.args.get('actor_user_id')
+    where = ["1 = 1"]
+    params = []
+    if action:
+        where.append("a.action = %s")
+        params.append(action)
+    if actor_raw:
+        try:
+            actor_user_id = int(actor_raw)
+        except (TypeError, ValueError):
+            return jsonify({
+                "status": "error",
+                "message": "actor_user_id must be an integer"
+            }), 400
+        where.append("a.actor_user_id = %s")
+        params.append(actor_user_id)
+
+    connection = None
+    try:
+        connection = get_db_connection()
+        with connection.cursor() as cursor:
+            _ensure_admin_invite_tables(cursor)
+            cursor.execute(
+                f"""
+                SELECT a.id, a.actor_user_id, u.full_name AS actor_name, a.action,
+                       a.target_type, a.target_id, a.metadata_json,
+                       DATE_FORMAT(a.created_at, '%%Y-%%m-%%d %%H:%%i:%%s') AS created_at
+                FROM admin_audit_logs a
+                LEFT JOIN users u ON a.actor_user_id = u.id
+                WHERE {' AND '.join(where)}
+                ORDER BY a.id DESC
+                LIMIT %s OFFSET %s
+                """,
+                params + [limit, offset]
+            )
+            rows = cursor.fetchall()
+            for row in rows:
+                raw_metadata = row.pop('metadata_json', None)
+                if isinstance(raw_metadata, str):
+                    try:
+                        row['metadata'] = json.loads(raw_metadata)
+                    except (TypeError, ValueError):
+                        row['metadata'] = None
+                else:
+                    row['metadata'] = raw_metadata
+
+        return jsonify({"status": "success", "data": rows}), 200
+    except Exception:
+        return jsonify({
+            "status": "error",
+            "message": "An error occurred while fetching admin audit logs"
         }), 500
     finally:
         if connection:
