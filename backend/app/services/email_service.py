@@ -6,7 +6,8 @@ from email.message import EmailMessage
 def smtp_configured():
     host = (os.getenv('SMTP_HOST') or '').strip()
     from_addr = (os.getenv('SMTP_FROM') or '').strip()
-    return bool(host and from_addr)
+    password = os.getenv('SMTP_PASS') or ''
+    return bool(host and from_addr and password)
 
 
 def build_admin_invite_link(token):
