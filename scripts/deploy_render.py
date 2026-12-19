@@ -70,7 +70,7 @@ def resolve_owner_id():
 
 
 def build_env_vars():
-    return [
+    env_vars = [
         {'key': 'FLASK_ENV', 'value': 'production'},
         {'key': 'DB_ENGINE', 'value': 'postgresql'},
         {'key': 'DB_HOST', 'value': required('NEON_HOST')},
@@ -88,14 +88,23 @@ def build_env_vars():
         {'key': 'IMAGEKIT_PUBLIC_KEY', 'value': required('IMAGEKIT_PUBLIC_KEY')},
         {'key': 'IMAGEKIT_PRIVATE_KEY', 'value': required('IMAGEKIT_PRIVATE_KEY')},
         {'key': 'IMAGEKIT_URL_ENDPOINT', 'value': required('IMAGEKIT_URL_ENDPOINT')},
-        {'key': 'SMTP_HOST', 'value': 'smtp.gmail.com'},
-        {'key': 'SMTP_PORT', 'value': '587'},
-        {'key': 'SMTP_USER', 'value': 'mugishadavid910@gmail.com'},
-        {'key': 'SMTP_PASS', 'value': required('SMTP_PASS')},
-        {'key': 'SMTP_FROM', 'value': 'mugishadavid910@gmail.com'},
-        {'key': 'SMTP_USE_TLS', 'value': 'true'},
         {'key': 'APP_BASE_URL', 'value': os.getenv('APP_BASE_URL', 'https://webook.rw')},
     ]
+    # Email sending is enabled only when an SMTP app password is available.
+    # Without it, notifications are still stored in the database.
+    smtp_pass = os.getenv('SMTP_PASS', '').strip()
+    if smtp_pass:
+        env_vars.extend([
+            {'key': 'SMTP_HOST', 'value': 'smtp.gmail.com'},
+            {'key': 'SMTP_PORT', 'value': '587'},
+            {'key': 'SMTP_USER', 'value': 'mugishadavid910@gmail.com'},
+            {'key': 'SMTP_PASS', 'value': smtp_pass},
+            {'key': 'SMTP_FROM', 'value': 'mugishadavid910@gmail.com'},
+            {'key': 'SMTP_USE_TLS', 'value': 'true'},
+        ])
+    else:
+        print('SMTP_PASS not set; deploying with database-only notifications.')
+    return env_vars
 
 
 def find_service(name):
