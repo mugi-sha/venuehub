@@ -72,6 +72,13 @@ class _PostgresConnectionProxy:
     def cursor(self, *args, **kwargs):
         return _PostgresCursorProxy(self._connection.cursor(*args, **kwargs))
 
+    def autocommit(self, value=None):
+        """MySQL-compatible autocommit accessor for psycopg2 connections."""
+        if value is None:
+            return self._connection.autocommit
+        self._connection.autocommit = bool(value)
+        return self._connection.autocommit
+
     def commit(self):
         return self._connection.commit()
 
