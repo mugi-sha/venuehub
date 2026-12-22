@@ -27,6 +27,8 @@ class _PostgresCursorProxy:
          understands the MySQL %Y/%m/%d/%H/%i/%s tokens)
       * GROUP_CONCAT(expr ORDER BY col SEPARATOR ',') ->
         STRING_AGG(expr, ',' ORDER BY col)
+      * REGEXP 'pattern' -> ~ 'pattern'
+      * INSERT IGNORE INTO -> INSERT INTO ... ON CONFLICT DO NOTHING
 
     RealDictCursor already returns dict-like rows, matching PyMySQL's behaviour.
     """
@@ -36,21 +38,53 @@ class _PostgresCursorProxy:
         r"GROUP_CONCAT\s*\(\s*(.*?)\s+ORDER\s+BY\s+(.*?)\s+SEPARATOR\s+','\s*\)",
         re.IGNORECASE | re.DOTALL,
     )
+    _RE_REGEXP = re.compile(r"\bREGEXP\s+('(?:[^']|'')*')", re.IGNORECASE)
+    _RE_INSERT_IGNORE = re.compile(r'\bINSERT\s+IGNORE\s+INTO\b', re.IGNORECASE)
+    _RE_INSERT = re.compile(r'^\s*INSERT\s+INTO\b', re.IGNORECASE)
 
     def __init__(self, cursor):
         self._cursor = cursor
+        self._lastrowid = None
 
     def _translate(self, query):
         query = self._RE_DATE_FORMAT.sub('date_format(', query)
         # STRING_AGG requires text inputs; cast the expression for numeric ids.
         query = self._RE_GROUP_CONCAT.sub(r"STRING_AGG((\1)::text, ',' ORDER BY \2)", query)
+        query = self._RE_REGEXP.sub(r'~ \1', query)
+        if self._RE_INSERT_IGNORE.search(query):
+            query = self._RE_INSERT_IGNORE.sub('INSERT INTO', query)
+            if 'ON CONFLICT' not in query.upper():
+                query = query.rstrip().rstrip(';') + ' ON CONFLICT DO NOTHING'
         return query
 
     def execute(self, query, params=None):
-        return self._cursor.execute(self._translate(query), params)
+        translated = self._translate(query)
+        # Emulate PyMySQL's cursor.lastrowid for simple INSERT ... VALUES
+        # statements that do not already request a RETURNING clause.
+        wants_id = (
+            self._RE_INSERT.match(query)
+            and 'RETURNING' not in translated.upper()
+            and 'VALUES' in translated.upper()
+        )
+        if wants_id:
+            translated = translated.rstrip().rstrip(';') + ' RETURNING id'
+        result = self._cursor.execute(translated, params)
+        if wants_id:
+            row = self._cursor.fetchone()
+            if isinstance(row, dict):
+                self._lastrowid = row.get('id')
+            else:
+                self._lastrowid = row[0] if row else None
+        else:
+            self._lastrowid = None
+        return result
 
     def executemany(self, query, params=None):
         return self._cursor.executemany(self._translate(query), params)
+
+    @property
+    def lastrowid(self):
+        return self._lastrowid
 
     def __getattr__(self, name):
         return getattr(self._cursor, name)

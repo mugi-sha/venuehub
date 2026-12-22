@@ -274,13 +274,20 @@ def ensure_user(cursor, full_name, email, phone, password, role):
     cursor.execute("SELECT id, role FROM users WHERE email = %s", (email,))
     existing = cursor.fetchone()
     if existing:
+        # Demo owners must be approved so the venue_owner login gate allows sign-in.
+        if role == 'venue_owner':
+            cursor.execute(
+                "UPDATE users SET onboarding_status = 'active', status = 'active' WHERE id = %s",
+                (existing['id'],),
+            )
         return existing['id']
 
     password_hash = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+    onboarding_status = 'active' if role == 'venue_owner' else 'not_applicant'
     cursor.execute("""
-        INSERT INTO users (full_name, email, phone, password_hash, role, status)
-        VALUES (%s, %s, %s, %s, %s, 'active')
-    """, (full_name, email, phone, password_hash, role))
+        INSERT INTO users (full_name, email, phone, password_hash, role, status, onboarding_status)
+        VALUES (%s, %s, %s, %s, %s, 'active', %s)
+    """, (full_name, email, phone, password_hash, role, onboarding_status))
     return cursor.lastrowid
 
 
@@ -428,7 +435,7 @@ def main():
                         cursor.execute("""
                             INSERT INTO venue_images (venue_id, image_url, is_primary, sort_order)
                             VALUES (%s, %s, %s, %s)
-                        """, (venue_id, f'/uploads/seed/{filename}', 1 if index == 0 else 0, index))
+                        """, (venue_id, f'/uploads/seed/{filename}', 'TRUE' if index == 0 else 'FALSE', index))
 
                 cursor.execute("SELECT COUNT(*) AS total FROM venue_pricing WHERE venue_id = %s", (venue_id,))
                 if cursor.fetchone()['total'] == 0:
