@@ -30,7 +30,7 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: CORS_ALLOWED_ORIGINS
-        value: https://webook.rw,https://www.webook.rw
+        value: 'https://webook.rw,https://www.webook.rw,https://webook.vercel.app,https://.*\.vercel\.app'
       - key: IMAGEKIT_PUBLIC_KEY
         sync: false
       - key: IMAGEKIT_PRIVATE_KEY
