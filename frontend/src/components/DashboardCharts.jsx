@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import './DashboardCharts.css';
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
@@ -170,6 +170,230 @@ export const TrendChart = ({ labels = [], series = [], valueFormatter = formatCo
             {item.name}
           </span>
         ))}
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Interactive multi-series area/line chart with hover crosshair, live tooltip,
+ * and clickable legend toggles. Values come straight from real dashboard data.
+ */
+export const InteractiveTrendChart = ({
+  labels = [],
+  series = [],
+  valueFormatter = formatCompact,
+  height = 300,
+}) => {
+  const gradientPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const svgRef = useRef(null);
+  const [hiddenNames, setHiddenNames] = useState(() => new Set());
+  const [hoverIndex, setHoverIndex] = useState(null);
+
+  const width = 760;
+  const padding = { top: 24, right: 22, bottom: 42, left: 86 };
+  const innerWidth = width - padding.left - padding.right;
+  const innerHeight = height - padding.top - padding.bottom;
+  const visibleSeries = series.filter((item) => !hiddenNames.has(item.name));
+  const activeSeries = visibleSeries.length ? visibleSeries : series;
+  const maxValue = Math.max(1, ...activeSeries.flatMap((item) => item.values || []));
+
+  const xFor = (index) => {
+    if (labels.length <= 1) return padding.left + innerWidth / 2;
+    return padding.left + (index / (labels.length - 1)) * innerWidth;
+  };
+  const yFor = (value) => padding.top + innerHeight - (Math.max(0, value) / maxValue) * innerHeight;
+
+  const buildSmoothPath = (values, closeArea = false) => {
+    if (!values.length) return '';
+    const points = values.map((value, index) => ({ x: xFor(index), y: yFor(value) }));
+    let line = `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+    for (let index = 1; index < points.length; index += 1) {
+      const prev = points[index - 1];
+      const next = points[index];
+      const midX = (prev.x + next.x) / 2;
+      line += ` C${midX.toFixed(1)},${prev.y.toFixed(1)} ${midX.toFixed(1)},${next.y.toFixed(1)} ${next.x.toFixed(1)},${next.y.toFixed(1)}`;
+    }
+    if (!closeArea) return line;
+    return `${line} L${points[points.length - 1].x.toFixed(1)},${padding.top + innerHeight} L${points[0].x.toFixed(1)},${padding.top + innerHeight} Z`;
+  };
+
+  const handlePointerMove = (event) => {
+    if (!labels.length) return;
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect || !rect.width) return;
+    const xInViewBox = ((event.clientX - rect.left) / rect.width) * width;
+    const fraction = (xInViewBox - padding.left) / innerWidth;
+    const index = Math.round(clamp(fraction, 0, 1) * (labels.length - 1));
+    setHoverIndex(index);
+  };
+
+  const toggleSeries = (name) => {
+    setHiddenNames((previous) => {
+      const next = new Set(previous);
+      if (next.has(name)) next.delete(name);
+      else if (series.length - next.size > 1) next.add(name);
+      return next;
+    });
+  };
+
+  const tooltip = useMemo(() => {
+    if (hoverIndex === null || !labels[hoverIndex]) return null;
+    const leftPercent = (xFor(hoverIndex) / width) * 100;
+    return {
+      label: labels[hoverIndex],
+      leftPercent,
+      alignRight: leftPercent > 68,
+      rows: activeSeries.map((item) => ({
+        name: item.name,
+        color: item.color,
+        value: valueFormatter(item.values?.[hoverIndex] ?? 0),
+      })),
+    };
+  }, [hoverIndex, labels, activeSeries, valueFormatter]);
+
+  return (
+    <div className="vc-interactive">
+      <div className="vc-interactive-canvas">
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${width} ${height}`}
+          className="vc-trend-svg vc-interactive-svg"
+          role="img"
+          aria-label={`${activeSeries.map((item) => item.name).join(' and ')} interactive trend chart`}
+          onMouseMove={handlePointerMove}
+          onMouseLeave={() => setHoverIndex(null)}
+        >
+          <defs>
+            {activeSeries.map((item, index) => (
+              <linearGradient key={item.name} id={`${gradientPrefix}-${index}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={item.color} stopOpacity="0.34" />
+                <stop offset="100%" stopColor={item.color} stopOpacity="0.01" />
+              </linearGradient>
+            ))}
+          </defs>
+
+          {Array.from({ length: 5 }).map((_, index) => {
+            const value = (maxValue / 4) * (4 - index);
+            const y = padding.top + (innerHeight / 4) * index;
+            return (
+              <g key={`grid-${index}`}>
+                <line
+                  x1={padding.left}
+                  x2={width - padding.right}
+                  y1={y}
+                  y2={y}
+                  stroke="rgba(148, 163, 184, 0.12)"
+                  strokeDasharray={index === 4 ? '0' : '4 7'}
+                />
+                <text x={padding.left - 12} y={y + 4} textAnchor="end" className="vc-axis-label">
+                  {valueFormatter(value)}
+                </text>
+              </g>
+            );
+          })}
+
+          {labels.map((label, index) => (
+            <text
+              key={`${label}-${index}`}
+              x={xFor(index)}
+              y={height - 14}
+              textAnchor="middle"
+              className={`vc-axis-label vc-axis-label-x ${hoverIndex === index ? 'is-active' : ''}`}
+            >
+              {label}
+            </text>
+          ))}
+
+          {activeSeries.map((item, index) => {
+            const values = item.values || [];
+            if (!values.length) return null;
+            return (
+              <g key={item.name} className="vc-series-group">
+                <path d={buildSmoothPath(values, true)} fill={`url(#${gradientPrefix}-${index})`} />
+                <path
+                  d={buildSmoothPath(values)}
+                  fill="none"
+                  stroke={item.color}
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                {values.map((value, pointIndex) => (
+                  <circle
+                    key={`${item.name}-${pointIndex}`}
+                    cx={xFor(pointIndex)}
+                    cy={yFor(value)}
+                    r={hoverIndex === pointIndex ? 5.4 : 3.2}
+                    fill="#0b0f19"
+                    stroke={item.color}
+                    strokeWidth="2.2"
+                    className="vc-series-point"
+                  >
+                    <title>{`${item.name} · ${labels[pointIndex] || ''}: ${valueFormatter(value)}`}</title>
+                  </circle>
+                ))}
+              </g>
+            );
+          })}
+
+          {hoverIndex !== null && (
+            <g className="vc-crosshair">
+              <line
+                x1={xFor(hoverIndex)}
+                x2={xFor(hoverIndex)}
+                y1={padding.top}
+                y2={padding.top + innerHeight}
+                stroke="rgba(226, 232, 240, 0.45)"
+                strokeDasharray="4 5"
+              />
+            </g>
+          )}
+        </svg>
+
+        {tooltip && (
+          <div
+            className={`vc-tooltip ${tooltip.alignRight ? 'is-right' : ''}`}
+            style={{ left: `${tooltip.leftPercent}%` }}
+            role="status"
+          >
+            <strong>{tooltip.label}</strong>
+            {tooltip.rows.map((row) => (
+              <div key={row.name} className="vc-tooltip-row">
+                <span className="vc-legend-dot" style={{ background: row.color }} />
+                <span>{row.name}</span>
+                <b>{row.value}</b>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="vc-trend-legend vc-interactive-legend">
+        {series.map((item) => {
+          const values = item.values || [];
+          const first = Number(values[0]) || 0;
+          const last = Number(values[values.length - 1]) || 0;
+          const growth = first > 0 ? Math.round(((last - first) / first) * 100) : null;
+          const hidden = hiddenNames.has(item.name);
+          return (
+            <button
+              key={item.name}
+              type="button"
+              className={`vc-legend-button ${hidden ? 'is-hidden' : ''}`}
+              aria-pressed={!hidden}
+              onClick={() => toggleSeries(item.name)}
+            >
+              <span className="vc-legend-dot" style={{ background: item.color }} />
+              {item.name}
+              {growth !== null && !hidden && (
+                <span className={`vc-growth-badge ${growth >= 0 ? 'is-up' : 'is-down'}`}>
+                  {growth >= 0 ? '↑' : '↓'} {Math.abs(growth)}%
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

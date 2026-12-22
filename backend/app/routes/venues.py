@@ -694,7 +694,7 @@ def get_owner_dashboard():
                         }
 
                 cursor.execute(
-                    "SELECT COUNT(*) AS total FROM notifications WHERE user_id = %s AND is_read = 0",
+                    "SELECT COUNT(*) AS total FROM notifications WHERE user_id = %s AND is_read = FALSE",
                     (owner_id,),
                 )
                 unread_row = cursor.fetchone()
@@ -1263,7 +1263,7 @@ def upload_venue_images(venue_id):
 
                 image_url = stored['image_url']
                 saved_paths.append(image_url)
-                is_primary = 1 if primaries == 0 and index == 0 else 0
+                is_primary = bool(primaries == 0 and index == 0)
 
                 cursor.execute("""
                     INSERT INTO venue_images (

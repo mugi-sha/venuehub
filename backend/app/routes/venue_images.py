@@ -682,7 +682,7 @@ def finalize_upload(venue_id):
                 width=validated.width,
                 height=validated.height,
                 image_url=trusted_url,
-                is_primary=1 if is_primary else 0,
+                is_primary=bool(is_primary),
                 sort_order=sort_order,
                 caption=caption,
                 uploaded_by=user_id,

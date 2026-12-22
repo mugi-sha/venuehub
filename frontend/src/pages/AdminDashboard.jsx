@@ -21,6 +21,7 @@ import {
 } from '../components/Icons';
 import {
   DonutChart,
+  InteractiveTrendChart,
   MiniBars,
   ProgressBar,
   Sparkline,
@@ -114,6 +115,8 @@ const AdminDashboard = () => {
   const [approvalSearch, setApprovalSearch] = useState('');
   const [busyVenueId, setBusyVenueId] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [trendMode, setTrendMode] = useState('growth');
+  const [growthWindow, setGrowthWindow] = useState('6months');
 
   // Access control guard
   useEffect(() => {
@@ -264,6 +267,9 @@ const AdminDashboard = () => {
 
   const monthRange = useMemo(() => buildMonthRange(6), []);
 
+  // Booked value and quoted pipeline are grouped by the date the record was
+  // created so the 6-month trend reflects real platform activity even when
+  // events are scheduled in the future.
   const revenueTrend = useMemo(
     () =>
       monthRange.map((month) =>
@@ -271,7 +277,7 @@ const AdminDashboard = () => {
           .filter(
             (booking) =>
               ['confirmed', 'completed'].includes(booking.status) &&
-              String(booking.event_date || '').startsWith(month.key)
+              String(booking.created_at || '').startsWith(month.key)
           )
           .reduce((sum, booking) => sum + Number(booking.total_amount || 0), 0)
       ),
@@ -284,7 +290,8 @@ const AdminDashboard = () => {
         quotations
           .filter(
             (quote) =>
-              quote.status === 'quoted' && String(quote.event_date || '').startsWith(month.key)
+              ['quoted', 'pending', 'accepted'].includes(quote.status) &&
+              String(quote.created_at || '').startsWith(month.key)
           )
           .reduce((sum, quote) => sum + Number(quote.total_amount || 0), 0)
       ),
@@ -295,7 +302,7 @@ const AdminDashboard = () => {
     () =>
       monthRange.map(
         (month) =>
-          bookings.filter((booking) => String(booking.event_date || '').startsWith(month.key)).length
+          bookings.filter((booking) => String(booking.created_at || '').startsWith(month.key)).length
       ),
     [bookings, monthRange]
   );
@@ -308,6 +315,143 @@ const AdminDashboard = () => {
       ),
     [venues, monthRange]
   );
+
+  // Cumulative, monotonically rising series derived directly from real
+  // customer, venue-owner, venue, booking and quotation records.
+  const cumulativeByMonth = (items, predicate, valueOf = () => 1) =>
+    monthRange.map((month) =>
+      items
+        .filter(
+          (item) =>
+            predicate(item) && String(item.created_at || '').slice(0, 7) <= month.key
+        )
+        .reduce((sum, item) => sum + Number(valueOf(item) || 0), 0)
+    );
+
+  const communityGrowthSeries = useMemo(
+    () => [
+      {
+        name: 'Customers',
+        color: '#38bdf8',
+        values: cumulativeByMonth(users, (user) => user.role === 'customer'),
+      },
+      {
+        name: 'Venue owners',
+        color: '#a78bfa',
+        values: cumulativeByMonth(users, (user) => user.role === 'venue_owner'),
+      },
+      {
+        name: 'Approved venues',
+        color: '#34d399',
+        values: cumulativeByMonth(venues, (venue) => venue.status === 'approved'),
+      },
+      {
+        name: 'Bookings',
+        color: '#fbbf24',
+        values: cumulativeByMonth(bookings, () => true),
+      },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [users, venues, bookings, monthRange]
+  );
+
+  const dailyMonthBuckets = useMemo(() => {
+    const now = new Date();
+    return Array.from({ length: 14 }).map((_, index) => {
+      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (13 - index));
+      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      return { key, label: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) };
+    });
+  }, []);
+
+  const dailyGrowthSeries = useMemo(() => {
+    const cumulative = (items, predicate) =>
+      dailyMonthBuckets.map((day) =>
+        items.filter(
+          (item) => predicate(item) && String(item.created_at || '').slice(0, 10) <= day.key
+        ).length
+      );
+    return [
+      { name: 'Customers', color: '#38bdf8', values: cumulative(users, (u) => u.role === 'customer') },
+      { name: 'Venue owners', color: '#a78bfa', values: cumulative(users, (u) => u.role === 'venue_owner') },
+      { name: 'Approved venues', color: '#34d399', values: cumulative(venues, (v) => v.status === 'approved') },
+      { name: 'Bookings', color: '#fbbf24', values: cumulative(bookings, () => true) },
+    ];
+  }, [users, venues, bookings, dailyMonthBuckets]);
+
+  const eventMonthRange = useMemo(() => {
+    const keys = new Set();
+    [...bookings, ...quotations].forEach((item) => {
+      const key = String(item.event_date || '').slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(key)) keys.add(key);
+    });
+    return [...keys].sort().map((key) => {
+      const [year, month] = key.split('-').map(Number);
+      const date = new Date(year, month - 1, 1);
+      return { key, label: date.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }) };
+    });
+  }, [bookings, quotations]);
+
+  const revenueGrowthSeries = useMemo(
+    () =>
+      eventMonthRange.length
+        ? [
+            {
+              name: 'Booked revenue',
+              color: '#34d399',
+              values: eventMonthRange.map((month) =>
+                bookings
+                  .filter(
+                    (booking) =>
+                      ['confirmed', 'completed'].includes(booking.status) &&
+                      String(booking.event_date || '').slice(0, 7) <= month.key
+                  )
+                  .reduce((sum, booking) => sum + Number(booking.total_amount || 0), 0)
+              ),
+            },
+            {
+              name: 'Quoted pipeline',
+              color: '#818cf8',
+              values: eventMonthRange.map((month) =>
+                quotations
+                  .filter(
+                    (quote) =>
+                      ['quoted', 'pending', 'accepted'].includes(quote.status) &&
+                      String(quote.event_date || '').slice(0, 7) <= month.key
+                  )
+                  .reduce((sum, quote) => sum + Number(quote.total_amount || 0), 0)
+              ),
+            },
+          ]
+        : [
+            { name: 'Booked revenue', color: '#34d399', values: cumulativeByMonth(bookings, (b) => ['confirmed', 'completed'].includes(b.status), (b) => Number(b.total_amount || 0)) },
+            { name: 'Quoted pipeline', color: '#818cf8', values: cumulativeByMonth(quotations, (q) => ['quoted', 'pending', 'accepted'].includes(q.status), (q) => Number(q.total_amount || 0)) },
+          ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bookings, quotations, eventMonthRange, monthRange]
+  );
+
+  const activeGrowthChart =
+    trendMode === 'revenue'
+      ? {
+          labels: eventMonthRange.length ? eventMonthRange.map((m) => m.label) : monthRange.map((m) => m.label),
+          series: revenueGrowthSeries,
+          valueFormatter: formatCompactCurrency,
+          caption: 'Cumulative booked value and quoted pipeline across actual event months.',
+        }
+      : growthWindow === '14days'
+        ? {
+            labels: dailyMonthBuckets.map((day) => day.label),
+            series: dailyGrowthSeries,
+            valueFormatter: (value) => String(Math.round(value)),
+            caption: 'Cumulative signups, listings and bookings over the last 14 days.',
+          }
+        : {
+            labels: monthRange.map((month) => month.label),
+            series: communityGrowthSeries,
+            valueFormatter: (value) => String(Math.round(value)),
+            caption: 'Cumulative growth of real customer, venue-owner, venue and booking records.',
+          };
 
   const venueStatusData = useMemo(() => {
     const counts = venues.reduce(
@@ -672,6 +816,82 @@ const AdminDashboard = () => {
                     height={52}
                   />
                 </div>
+              </article>
+            </section>
+
+            <section className="admin-growth-section" aria-label="Interactive growth trends">
+              <article className="admin-panel admin-growth-panel">
+                <div className="admin-panel-head admin-panel-head-wrap">
+                  <div>
+                    <span className="admin-panel-kicker">Rise-up analytics</span>
+                    <h2>Growth trajectory</h2>
+                    <p className="admin-panel-sub">
+                      {activeGrowthChart.caption} Hover for exact values or toggle a series in the legend.
+                    </p>
+                  </div>
+                  <div className="admin-growth-controls">
+                    <div className="admin-growth-toggle" role="group" aria-label="Trend dataset">
+                      <button
+                        type="button"
+                        className={trendMode === 'growth' ? 'is-active' : ''}
+                        onClick={() => setTrendMode('growth')}
+                      >
+                        Customers &amp; owners
+                      </button>
+                      <button
+                        type="button"
+                        className={trendMode === 'revenue' ? 'is-active' : ''}
+                        onClick={() => setTrendMode('revenue')}
+                      >
+                        Revenue &amp; pipeline
+                      </button>
+                    </div>
+                    {trendMode === 'growth' && (
+                      <div className="admin-growth-toggle" role="group" aria-label="Growth window">
+                        <button
+                          type="button"
+                          className={growthWindow === '6months' ? 'is-active' : ''}
+                          onClick={() => setGrowthWindow('6months')}
+                        >
+                          6 months
+                        </button>
+                        <button
+                          type="button"
+                          className={growthWindow === '14days' ? 'is-active' : ''}
+                          onClick={() => setGrowthWindow('14days')}
+                        >
+                          14 days
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="admin-growth-stats">
+                  <div>
+                    <span>Customers</span>
+                    <strong>{users.filter((user) => user.role === 'customer').length}</strong>
+                  </div>
+                  <div>
+                    <span>Venue owners</span>
+                    <strong>{users.filter((user) => user.role === 'venue_owner').length}</strong>
+                  </div>
+                  <div>
+                    <span>Approved venues</span>
+                    <strong>{venues.filter((venue) => venue.status === 'approved').length}</strong>
+                  </div>
+                  <div>
+                    <span>Booked value</span>
+                    <strong>{formatCompactCurrency(grossBookingValue)}</strong>
+                  </div>
+                </div>
+
+                <InteractiveTrendChart
+                  labels={activeGrowthChart.labels}
+                  series={activeGrowthChart.series}
+                  valueFormatter={activeGrowthChart.valueFormatter}
+                  height={300}
+                />
               </article>
             </section>
 

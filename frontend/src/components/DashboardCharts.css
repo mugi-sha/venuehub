@@ -54,6 +54,120 @@
   box-shadow: 0 0 10px currentColor;
 }
 
+.vc-axis-label.is-active {
+  fill: #e2e8f0;
+  font-weight: 700;
+}
+
+.vc-interactive {
+  width: 100%;
+}
+
+.vc-interactive-canvas {
+  position: relative;
+}
+
+.vc-interactive-svg {
+  cursor: crosshair;
+}
+
+.vc-series-group {
+  transition: opacity var(--transition-fast);
+}
+
+.vc-series-point {
+  transition: r var(--transition-fast);
+}
+
+.vc-tooltip {
+  position: absolute;
+  top: 12px;
+  transform: translateX(12px);
+  min-width: 178px;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 12px;
+  background: rgba(11, 15, 25, 0.94);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.vc-tooltip.is-right {
+  transform: translateX(calc(-100% - 12px));
+}
+
+.vc-tooltip > strong {
+  display: block;
+  margin-bottom: 0.45rem;
+  color: var(--text-main);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.vc-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.3rem;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+.vc-tooltip-row b {
+  margin-left: auto;
+  color: var(--text-main);
+  font-weight: 700;
+}
+
+.vc-interactive-legend {
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.vc-legend-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.08);
+  color: var(--text-main);
+  font-family: var(--font-body);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
+}
+
+.vc-legend-button:hover {
+  border-color: rgba(148, 163, 184, 0.42);
+  transform: translateY(-1px);
+}
+
+.vc-legend-button.is-hidden {
+  opacity: 0.45;
+}
+
+.vc-growth-badge {
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  font-weight: 700;
+}
+
+.vc-growth-badge.is-up {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+}
+
+.vc-growth-badge.is-down {
+  background: rgba(248, 113, 113, 0.16);
+  color: #f87171;
+}
+
 .vc-donut-wrap {
   position: relative;
   display: grid;

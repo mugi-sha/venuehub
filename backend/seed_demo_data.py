@@ -270,24 +270,37 @@ DEMO_ACTIVITY_NOTIFICATIONS = [
 
 
 
-def ensure_user(cursor, full_name, email, phone, password, role):
+def ensure_user(cursor, full_name, email, phone, password, role, approved_by=None):
     cursor.execute("SELECT id, role FROM users WHERE email = %s", (email,))
     existing = cursor.fetchone()
     if existing:
-        # Demo owners must be approved so the venue_owner login gate allows sign-in.
+        # Demo owners must be fully approved and activated so every
+        # owner-authenticated route (auth_utils.verify_request_token) succeeds.
         if role == 'venue_owner':
             cursor.execute(
-                "UPDATE users SET onboarding_status = 'active', status = 'active' WHERE id = %s",
-                (existing['id'],),
+                """
+                UPDATE users
+                   SET onboarding_status = 'active', status = 'active',
+                       approved_by = COALESCE(approved_by, %s),
+                       approved_at = COALESCE(approved_at, NOW())
+                 WHERE id = %s
+                """,
+                (approved_by, existing['id']),
             )
         return existing['id']
 
     password_hash = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
     onboarding_status = 'active' if role == 'venue_owner' else 'not_applicant'
     cursor.execute("""
-        INSERT INTO users (full_name, email, phone, password_hash, role, status, onboarding_status)
-        VALUES (%s, %s, %s, %s, %s, 'active', %s)
-    """, (full_name, email, phone, password_hash, role, onboarding_status))
+        INSERT INTO users
+            (full_name, email, phone, password_hash, role, status, onboarding_status,
+             approved_by, approved_at)
+        VALUES (%s, %s, %s, %s, %s, 'active', %s, %s, CASE WHEN %s IS NOT NULL THEN NOW() ELSE NULL END)
+    """, (
+        full_name, email, phone, password_hash, role, onboarding_status,
+        approved_by if role == 'venue_owner' else None,
+        approved_by if role == 'venue_owner' else None,
+    ))
     return cursor.lastrowid
 
 
@@ -366,9 +379,16 @@ def main():
     connection = get_db_connection()
     try:
         with connection.cursor() as cursor:
+            cursor.execute("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1")
+            admin_row = cursor.fetchone()
+            approver_id = admin_row['id'] if admin_row else None
+
             user_ids = {}
             for full_name, email, phone, password, role in DEMO_USERS:
-                user_ids[email] = ensure_user(cursor, full_name, email, phone, password, role)
+                user_ids[email] = ensure_user(
+                    cursor, full_name, email, phone, password, role,
+                    approved_by=approver_id if role == 'venue_owner' else None,
+                )
 
             owner_id = user_ids['owner@venuehub.rw']
 
