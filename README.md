@@ -2,7 +2,7 @@
 
 **Tagline:** Discover • Compare • Quote • Book  
 **Domain:** Web Application / Software Engineering / Multi-Vendor Marketplace  
-**License:** Academic / Open Source  
+**License:** MIT  
 
 ---
 
