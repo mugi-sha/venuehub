@@ -686,17 +686,19 @@
 }
 
 .admin-search input {
-  width: 140px;
+  width: 160px;
+  min-height: 34px;
   border: none;
   outline: none;
   background: transparent;
   color: var(--text-main);
   font-family: var(--font-body);
-  font-size: 0.68rem;
+  font-size: 0.9rem;
+  line-height: 1.4;
 }
 
 .admin-search input::placeholder {
-  color: #55657a;
+  color: #8a97ad;
 }
 
 .admin-approval-list {

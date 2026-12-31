@@ -143,19 +143,20 @@
 
 .register-input {
   width: 100%;
-  min-height: 48px;
-  padding: 0.8rem 0.95rem;
+  min-height: 50px;
+  padding: 0.85rem 0.95rem;
   border-radius: 10px;
-  border: 1px solid #2a344a;
+  border: 1px solid #2f3a52;
   background: #101728;
   color: #f8fafc;
-  font-size: 0.92rem;
-  line-height: 1.4;
+  font-size: 1rem;
+  line-height: 1.45;
   transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
 }
 
 .register-input::placeholder {
-  color: #6f7a90;
+  color: #8a94aa;
+  opacity: 1;
 }
 
 .register-input:hover {
@@ -220,11 +221,13 @@
   -webkit-appearance: none;
   padding-right: 2.8rem;
   cursor: pointer;
+  min-height: 50px;
 }
 
 .register-select option {
   background: #141b2b;
   color: #f8fafc;
+  font-size: 1rem;
 }
 
 .register-select-caret {

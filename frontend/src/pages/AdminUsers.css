@@ -24,14 +24,20 @@
 
 .admin-input-search {
   flex: 1;
+  min-height: 44px;
   background: rgba(15, 23, 42, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   color: #f8fafc;
-  padding: 8px 14px;
+  padding: 10px 14px;
   border-radius: 8px;
-  font-size: 14px;
+  font-size: 0.95rem;
+  line-height: 1.4;
   outline: none;
   transition: border-color 0.2s ease;
+}
+
+.admin-input-search::placeholder {
+  color: #9aa6bd;
 }
 
 .admin-input-search:focus {
@@ -39,12 +45,14 @@
 }
 
 .admin-select {
+  min-height: 44px;
   background: rgba(15, 23, 42, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   color: #f8fafc;
-  padding: 8px 12px;
+  padding: 10px 12px;
   border-radius: 8px;
-  font-size: 14px;
+  font-size: 0.95rem;
+  line-height: 1.4;
   outline: none;
   cursor: pointer;
   width: 100%;
