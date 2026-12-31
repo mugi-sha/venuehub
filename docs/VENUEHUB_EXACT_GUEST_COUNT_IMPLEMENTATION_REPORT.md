@@ -1,29 +1,36 @@
-# VENUEHUB Exact Guest Count Implementation Report
+# VENUEHUB Exact Guest Count & Input Visibility Implementation Report
 
 ## Scope
-Implemented the exact guest-count feature requested in the VENUEHUB master prompt:
+Implemented the exact guest-count feature and a follow-up input/dropdown visibility pass:
 - Replaced guest-capacity range selection with one exact numeric `Number of Guests` input on the homepage search panel and venue sidebar filter.
 - Wired the frontend to the real backend filter (`guest_count=<exact integer>`).
+- Made typed input text, placeholders, labels, and dropdown options clearly visible across the site.
 - Kept existing venue discovery filters/behaviors intact.
-- Added frontend/backend regression tests and ran local verification.
+- Added frontend/backend regression tests and completed local + post-deployment verification.
 
 No database schema changes or migrations were made. No secrets/credentials were added to code.
 
-## Files Changed (relevant)
+## Files Changed
+### Exact guest count
 - `frontend/src/utils/guestCount.js` (new): shared guest-count constants/validation/message helper.
 - `frontend/src/components/GuestCountInput.jsx` (new): shared numeric input with HTML constraints and key/paste guards.
 - `frontend/src/pages/Home.jsx`: replaced guest range select with exact numeric input; validates and sends `guest_count`.
-- `frontend/src/pages/Home.css`: validation/error styling for guest-count field.
-- `frontend/src/components/HeroSearch.jsx`: exact `Number of Guests` input, placeholder `150`, validation, submit label kept/clear (`Search Venues`).
-- `frontend/src/components/HeroSearch.css`: inline validation error styling.
+- `frontend/src/pages/Home.css`: validation/error styling and readable input/select styles.
+- `frontend/src/components/HeroSearch.jsx`: exact `Number of Guests` input, placeholder `150`, validation, `Search Venues` submit.
+- `frontend/src/components/HeroSearch.css`: readable search fields and select options.
 - `frontend/src/components/VenueFilters.jsx`: replaced capacity range slider with exact guest-count input sharing `guest_count` state; Clear All/Apply Filters preserved.
-- `frontend/src/components/VenueFilters.css`: replaced slider styles with exact-input styles.
+- `frontend/src/components/VenueFilters.css`: exact-input and readable filter option styles.
 - `frontend/src/pages/Venues.jsx`: parses/validates URL `guest_count`, sends exact `guest_count` to API, removes legacy `capacity_min`/`capacity_max` UI params, adds guest-specific empty-state message.
-- `frontend/src/pages/Venues.css`: guest-count error/empty-state support style.
-- `frontend/src/data/offlineCatalog.js`: offline fallback now matches exact count against both `capacity_min` and `capacity_max`.
+- `frontend/src/pages/Venues.css`: guest-count error/empty-state support and readable sort dropdown.
+- `frontend/src/data/offlineCatalog.js`: offline fallback matches exact count against both `capacity_min` and `capacity_max`.
 - `backend/app/routes/venues.py`: added `_parse_guest_count()` validation (positive whole number, max 10000), applied `guest_count` to `/api/venues` and `/api/venues/search`, returns `guest_count` in response when provided.
 - `frontend/src/pages/ExactGuestCount.test.jsx` (new): Vitest/RTL coverage for UI behavior.
 - `backend/tests/test_exact_guest_count.py` (new): pytest route coverage for exact guest-count filtering/validation.
+
+### Input/dropdown visibility pass
+- `frontend/src/index.css`: larger, higher-contrast inputs/selects, visible placeholders/caret, readable select options, visible select caret.
+- `frontend/src/components/HeroSearch.css`, `frontend/src/components/VenueFilters.css`, `frontend/src/pages/Home.css`, `frontend/src/pages/Venues.css`: readable labels, input text, checkbox labels, and dropdown option colors.
+- `frontend/src/pages/Login.css`, `frontend/src/pages/Register.css`, `frontend/src/pages/AdminUsers.css`, `frontend/src/pages/AdminDashboard.css`, `frontend/src/pages/OwnerDashboard.css`: readable inputs and select options on other screens.
 
 Unrelated pre-existing untracked file left untouched: `backend/.my.cnf` (do not commit).
 
@@ -31,19 +38,19 @@ Unrelated pre-existing untracked file left untouched: `backend/.my.cnf` (do not 
 - Replaced `Guest capacity` range `<select>` (`1–50`, `51–100`, etc.) with a single numeric input.
 - Label: `Number of Guests`.
 - Attributes: `type="number"`, `min="1"`, `max="10000"`, `step="1"`, `inputMode="numeric"`, placeholder `150`.
-- Shared validation rejects empty-as-filter (allowed), non-numeric, decimals, `<= 0`, and values above 10000; friendly inline error shown.
+- Validation rejects non-numeric, decimals, `<= 0`, and values above 10000; empty means no guest filter (existing browse behavior).
 - Search submits only when guest count is valid; valid search navigates to `/venues?...&guest_count=150`.
 
 ## B. Backend Guest Capacity Logic
 - Backend uses exact integer `guest_count`.
-- Validation: rejects `0`, negative, decimals/non-digits, excessively large values (`> 10000`), with clear 400 message.
-- Capacity rule preserved/used: `venue.capacity_min <= guest_count AND venue.capacity_max >= guest_count` (`v.capacity_min <= %s AND v.capacity_max >= %s`).
-- Applied to `GET /api/venues/search` and also to `GET /api/venues` for consistency.
+- Validation: rejects `0`, negative, decimals/non-digits, excessively large values (`> 10000`), with clear 400 message: `guest_count must be a whole number between 1 and 10000`.
+- Capacity rule: `venue.capacity_min <= guest_count AND venue.capacity_max >= guest_count` (`v.capacity_min <= %s AND v.capacity_max >= %s`).
+- Applied to `GET /api/venues/search` and `GET /api/venues` for consistency.
 - No new DB columns/tables/migrations. Existing `capacity_min`/`capacity_max` columns used.
 
 ## C. Search Results Behavior
 - Exact count passed as `guest_count` query param.
-- Example: `150` matches venues where min <= 150 and max >= 150.
+- Example: `150` matches venues where `capacity_min <= 150 <= capacity_max`.
 - Venues outside range are excluded by backend SQL and by offline fallback.
 - Empty state when guest filter yields none: `No venues currently match your requirement of 150 guests. Try another guest count or adjust your other search filters.`
 - Empty guest count keeps normal browse behavior (no guest filter applied).
@@ -58,77 +65,70 @@ Unrelated pre-existing untracked file left untouched: `backend/.my.cnf` (do not 
 ## E. Validation & UX
 - Frontend blocks/flags invalid values (disallowed keys/paste guarded; submit/change validation).
 - Backend validates query param and returns 400 for invalid values.
-- Max guest count is `10000` (reasonable business cap; existing data max capacity is 1500, so this allows growth while rejecting absurd values).
-- Responsive layout preserved via existing grid styles; CSS updated for error states.
+- Max guest count is `10000` (business cap; existing data max capacity is 1500, allowing growth while rejecting absurd values).
+- Responsive layout preserved; input/select text, placeholders, and dropdown option words are clearly visible with high contrast on both dark and light surfaces.
 
-## F. Files Changed
-See “Files Changed (relevant)” above. Changes were limited to guest-count/filter flow plus tests/docs.
+## F. Tests Added
+- `frontend/src/pages/ExactGuestCount.test.jsx`: exact numeric input rendering/attributes, exact `guest_count` param, invalid input handling, empty browse behavior, API request params, combined filters/sort/pagination, sidebar shared state + clear/apply, no-results message, responsive/CSS checks.
+- `backend/tests/test_exact_guest_count.py`: exact capacity range matching, invalid values rejected, valid values accepted, empty browse, combined filters/sort/pagination, boundary matching.
 
-## G. Tests Added/Updated
-- Added `frontend/src/pages/ExactGuestCount.test.jsx` covering:
-  - exact numeric input rendering/attributes (A)
-  - exact `guest_count` query param and preserved other fields
-  - invalid input handling (0, negative, decimal, non-numeric, too large) (B/C)
-  - empty guest count browse behavior (D)
-  - backend/API request params include `guest_count` and omit legacy range params (B/D)
-  - combined filters/sort/pagination state (E)
-  - sidebar exact input shared state + clear/apply (F)
-  - no-results guest-specific message (B/D)
-  - responsive/CSS regression checks (G)
-- Added `backend/tests/test_exact_guest_count.py` covering:
-  - exact capacity range matching (A/B)
-  - invalid values rejected (C)
-  - valid values accepted (C)
-  - empty guest count preserves discovery (D)
-  - combined filters/sort/pagination (E)
-  - min/max boundary matching.
+## G. Local Test & Build Results
+- `cd frontend && npm test -- --run src/pages/ExactGuestCount.test.jsx --reporter=dot` → **PASS** (15/15).
+- `cd frontend && npm test -- --run` → **76 passed, 3 failed** (14 files/79 tests). The 3 failures are pre-existing/unrelated in `src/pages/test_params.test.jsx` (route-param isolation test expecting `101`).
+- `cd backend && python -m pytest tests/test_exact_guest_count.py -q` → **PASS** (18/18).
+- Full backend suite: **blocked by local environment** (local MySQL `venuehub_test` root access unavailable on port 3306; temp MySQL 8.4 hit an environment-specific schema/FK setup issue). Production target is PostgreSQL/Neon; no schema was changed.
+- `cd frontend && npm run build` → **PASS** (Vite production build).
 
-## H. Test Results
-### Frontend (Vitest)
-- Command: `cd VenueHub/frontend && npm test -- --run src/pages/ExactGuestCount.test.jsx --reporter=dot`
-- Result: **PASS** (1 file, 15 tests passed).
-- Command: `cd VenueHub/frontend && npm test -- --run`
-- Result: **76 passed, 3 failed** (14 files; 79 tests).
-- Failing tests (pre-existing/unrelated, unchanged by this task): `src/pages/test_params.test.jsx` (3 failures) — expects route param rendering in isolation; fails on current branch state independent of guest-count changes.
+## H. Deployment Status
+Committed and pushed to `main` with user approval:
+- `fd9f675` — `Use exact guest count for venue search`
+- `67b284e` — `Improve visibility of form inputs and dropdowns`
 
-### Backend (pytest)
-- Command: `cd VenueHub/backend && python -m pytest tests/test_exact_guest_count.py -q`
-- Result: **PASS** (18 passed).
-- Full suite: **not fully runnable in this local environment**. Existing suite requires a working local MySQL `venuehub_test` setup; local MySQL root access on port 3306 was unavailable (`Access denied`). A temporary local MySQL 8.4 instance also hit an environment-specific schema/FK incompatibility during test DB setup. This is an environment limitation; production target is PostgreSQL/Neon and no schema was changed.
+Deployments occurred via the native Vercel and Render GitHub integrations:
+- **Backend**: Render native GitHub deployment for `fd9f675` (`main - venuehub-api`, deployment `8984116587`) reached `state: success` at `https://venuehub-api.onrender.com`.
+- **Frontend**: `https://webook.vercel.app` now serves the current build (CSS bundle `index-Xes2ZbpW.css` matches local `dist`; JS contains `Number of Guests`, `guest_count`, and the guest-specific no-match message).
 
-## I. Build Result
-- Command: `cd VenueHub/frontend && npm run build`
-- Result: **PASS** (Vite production build succeeded).
+### GitHub Actions workflow note
+The existing workflow runs for these commits failed due to missing/insufficient repository secrets — deployments still succeeded through the native provider integrations:
+- `.github/workflows/deploy-backend.yml`: `RENDER_API_KEY` lacks `services.read` scope (`HTTP 403 insufficient_token_scope` from `GET /services?limit=100`).
+- `.github/workflows/deploy-frontend.yml`: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, and `VITE_API_URL` are not configured in GitHub secrets, so `vercel env add ... --token "$VERCEL_TOKEN"` failed with `missing-token-value`.
 
-## J. Production Verification
-### Verified against production API (current deployed backend)
-- `GET https://venuehub-api.onrender.com/api/venues/search?guest_count=150` -> 200, returns 6 venues, all within 150-guest capacity range; includes `filters_applied.guest_count: 150`.
-- `GET https://venuehub-api.onrender.com/api/venues/search?guest_count=150&city=Kigali&pricing_type=fixed&sort=price_low&limit=2` -> 200, filters applied correctly (combined filters work).
-- `GET https://venuehub-api.onrender.com/api/venues/search?guest_count=0` -> 400 (invalid; deployed message is older wording).
-- `GET https://venuehub-api.onrender.com/api/venues/search?guest_count=10001` -> 200 on currently deployed backend (deploy of this change is needed to enforce the new upper bound).
+Workflows were not modified. To make Actions green, add the missing Vercel secrets and grant `services.read` to the Render API key.
 
-### Not yet verified / deployment note
-- The updated frontend and updated backend validation/`/api/venues?guest_count=` behavior are **local changes not yet deployed**.
-- Frontend uses the existing production-compatible `guest_count` search param, so core guest-count search will work with the current deployed backend after frontend deploy; backend deploy is still recommended to ship stricter validation and `/api/venues` guest-count support.
-- I did not push/deploy because deployment affects hosted services and the instruction requires approval before bypassing deployment controls.
+## I. Post-Deployment Verification (live)
 
-## K. Git / Deployment Status
-- `git diff` reviewed.
-- No commit/push performed.
-- No secrets committed; `backend/.my.cnf` remains untracked and should not be committed.
-- Existing workflows preserved:
-  - `.github/workflows/deploy-frontend.yml` deploys frontend to Vercel on push to `main` (`frontend/**`).
-  - `.github/workflows/deploy-backend.yml` deploys backend to Render on push to `main` (`backend/**` or `render.yaml`).
+### I.1 Live API (`https://venuehub-api.onrender.com`)
+| Request | Result |
+| --- | --- |
+| `GET /api/venues/search?guest_count=150` | 200, 6 venues; first capacity ranges `100–450`, `150–600`, `80–500`; `guest_count=150` |
+| `GET /api/venues/search?guest_count=150&city=Kigali&pricing_type=fixed&sort=price_low&limit=2` | 200, 2 venues, combined filters applied |
+| `GET /api/venues?guest_count=150` | 200, 6 venues; `guest_count=150` |
+| `GET /api/venues/search?guest_count=1` | 200, 0 venues (valid cap, no matches) |
+| `GET /api/venues/search?guest_count=10000` | 200, 0 venues (valid upper bound, no matches) |
+| `GET /api/venues/search?guest_count=` | 200, 10 venues (empty = normal browse) |
+| `GET /api/venues/search?guest_count=0` | 400 `guest_count must be a whole number between 1 and 10000` |
+| `GET /api/venues/search?guest_count=-5` | 400 same message |
+| `GET /api/venues/search?guest_count=12.5` | 400 same message |
+| `GET /api/venues/search?guest_count=abc` | 400 same message |
+| `GET /api/venues/search?guest_count=10001` | 400 same message |
 
-## L. Final Confirmation
-- Guest-count range UI replaced with exact numeric guest-count input on homepage and sidebar: **implemented locally**.
-- Exact `guest_count` wired to backend real capacity filter: **implemented locally; production search endpoint already compatible with exact guest_count**.
-- Invalid values rejected with friendly validation: **implemented locally; backend upper-bound/updated message needs deploy**.
-- Existing filters/regressions preserved: **covered by targeted tests/build; full backend suite blocked by local env**.
-- Database unchanged (no migration): **confirmed**.
+### I.2 Live Browser E2E (`https://webook.vercel.app`, headless Chrome/CDP)
+- **A. Homepage input**: single `Number of Guests` input, `type=number`, `min=1`, `max=10000`, `step=1`, placeholder `150`; computed `15.68px` text, `52px` min-height, high-contrast text.
+- **B/C. Validation**: entering `0` displays `Please enter a whole number of guests between 1 and 10,000.` and `aria-invalid=true`.
+- **A/B/D. Submit**: entering `150` and submitting navigates to `/venues?guest_count=150`; hero and sidebar inputs both show `150`; 6 venue cards displayed, all capacity ranges containing `150` (`150–600`, `100–450`, `60–220`, `80–500`, ...).
+- **C. No-match message**: `/venues?guest_count=150&city=Neverland` shows `No venues currently match your requirement of 150 guests. Try another guest count or adjust your other search filters.` `/venues?guest_count=10000` shows the equivalent 10,000-guest message.
+- **D. Empty browse**: `/venues` shows empty guest inputs and normal venue browse.
+- **E. Combined filters**: hero location/date/event type/price range and sort dropdown preserved; `/venues` sort dropdown `42px` min-height, `14.72px` text with readable option labels.
+- **F. Sidebar**: changing sidebar guest count to `200` and clicking `Apply Filters` navigates to `guest_count=200` and syncs both inputs; entering `0` shows the friendly error without submitting; `Clear All` clears `guest_count` and both inputs.
+- **G. Visibility/responsive**: homepage dropdown options have readable words with white background and `#102b55` text; mobile viewport (`390×844`) shows the guest input (302×52px) and both selects (52px height), no horizontal overflow.
 
-## Remaining Risks / Manual Checks
-- Deploy backend to Render to activate stricter `guest_count` validation (max bound/message) and `/api/venues?guest_count=` support.
-- Deploy frontend to Vercel to activate the new UI.
-- After deploy, manually verify on the live site: homepage exact input, venues search `guest_count=150`, invalid `0`/decimal/`abc`/`10001`, no-guest browse, combined filters, sidebar clear/apply, mobile layout.
-- Confirm production DB has no venue with max capacity > 10000 before relying on cap (current data max observed 1500).
+### I.3 Not verified from this environment
+- `https://webook.rw` / `https://www.webook.rw`: DNS does not resolve from this environment (custom domain DNS must be pointed at Vercel by the domain registrar). The live Vercel deployment at `https://webook.vercel.app` was used for all frontend checks.
+- Full backend pytest suite: local MySQL test DB environment limitation (see G).
+
+## J. Final Confirmation
+- Exact numeric guest-count input and shared `guest_count` state: **implemented, deployed, verified live**.
+- Backend exact capacity filtering + strict validation (no DB migration): **implemented, deployed, verified live**.
+- Input/dropdown visibility improvements: **implemented, deployed, verified live**.
+- Existing filters, sorting, pagination, comparison, favorites, and browse behavior: **preserved; targeted tests + live checks passed**.
+- No secrets committed; `backend/.my.cnf` remains untracked.
