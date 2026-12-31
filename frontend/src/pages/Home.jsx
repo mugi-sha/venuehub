@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import VenueCard from '../components/VenueCard';
 import VenueCardSkeleton from '../components/VenueCardSkeleton';
+import GuestCountInput from '../components/GuestCountInput';
+import { validateGuestCount } from '../utils/guestCount';
 import { getUser, isLoggedIn } from '../utils/auth';
 import { useToast } from '../context/ToastContext';
 import { useScrollReveal } from '../hooks/useScrollReveal';
@@ -25,14 +27,6 @@ import {
   WalletIcon,
 } from '../components/Icons';
 import './Home.css';
-
-const GUEST_OPTIONS = [
-  { value: '50', label: '1–50 guests' },
-  { value: '100', label: '51–100 guests' },
-  { value: '200', label: '101–200 guests' },
-  { value: '500', label: '201–500 guests' },
-  { value: '700', label: '500+ guests' },
-];
 
 const BUDGET_OPTIONS = [
   { value: '500000', label: 'Up to RWF 500,000' },
@@ -86,6 +80,7 @@ const Home = () => {
     verified_reviews: null,
   });
   const [loading, setLoading] = useState(true);
+  const [guestCountError, setGuestCountError] = useState('');
   const [wishlistedIds, setWishlistedIds] = useState([]);
   const [wishlistLoadingId, setWishlistLoadingId] = useState(null);
 
@@ -185,13 +180,24 @@ const Home = () => {
     setSearchParams((prev) => ({ ...prev, [name]: value }));
   };
 
+  const handleGuestCountChange = (value) => {
+    setSearchParams((prev) => ({ ...prev, guests: value }));
+    setGuestCountError(validateGuestCount(value).error);
+  };
+
   const handleSearch = (event) => {
     event.preventDefault();
+    const guestValidation = validateGuestCount(searchParams.guests);
+    if (!guestValidation.valid) {
+      setGuestCountError(guestValidation.error);
+      return;
+    }
+
     const params = new URLSearchParams();
     if (searchParams.eventType) params.set('event_type_id', searchParams.eventType);
     if (searchParams.location.trim()) params.set('city', searchParams.location.trim());
     if (searchParams.eventDate) params.set('event_date', searchParams.eventDate);
-    if (searchParams.guests) params.set('guest_count', searchParams.guests);
+    if (guestValidation.value) params.set('guest_count', guestValidation.value);
     if (searchParams.budget) params.set('max_budget', searchParams.budget);
     const query = params.toString();
     navigate(`/venues${query ? `?${query}` : ''}`);
@@ -333,13 +339,23 @@ const Home = () => {
             </label>
 
             <label className="home-field">
-              <span className="home-field-label"><UsersIcon size={15} /> Guest capacity</span>
-              <select name="guests" value={searchParams.guests} onChange={handleChange} className="form-control">
-                <option value="">Any capacity</option>
-                {GUEST_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
-              </select>
+              <span className="home-field-label"><UsersIcon size={15} /> Number of Guests</span>
+              <GuestCountInput
+                name="guests"
+                value={searchParams.guests}
+                onChange={handleGuestCountChange}
+                onInvalidInput={setGuestCountError}
+                className="form-control"
+                placeholder="150"
+                aria-label="Number of Guests"
+                aria-describedby={guestCountError ? 'home-guest-count-error' : undefined}
+                aria-invalid={Boolean(guestCountError)}
+              />
+              {guestCountError && (
+                <span id="home-guest-count-error" className="home-field-error" role="alert">
+                  {guestCountError}
+                </span>
+              )}
             </label>
 
             <label className="home-field">

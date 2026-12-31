@@ -245,6 +245,17 @@
   color: #f8fafc;
 }
 
+.home-field .form-control[aria-invalid='true'] {
+  border-color: #f87171;
+}
+
+.home-field-error {
+  color: #fca5a5;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
 .home-search-action {
   display: flex;
 }

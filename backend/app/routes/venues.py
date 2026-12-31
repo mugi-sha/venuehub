@@ -20,8 +20,15 @@ from app.utils.image_validation import (
 # Create venues Blueprint
 venues_bp = Blueprint('venues', __name__)
 
+import re
+
 PRICING_TYPES = {'fixed', 'semi_fixed', 'negotiable'}
 VENUE_TYPES = {'indoor', 'outdoor', 'both'}
+# Supported business limit for a customer's exact expected guest count.
+# Existing venue capacity data tops out at 1,500 guests; 10,000 leaves
+# headroom for larger listings while rejecting invalid/excessive values.
+MAX_GUEST_COUNT = 10000
+GUEST_COUNT_ERROR = f'guest_count must be a whole number between 1 and {MAX_GUEST_COUNT}'
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_IMAGES_PER_VENUE = 10
 
@@ -78,6 +85,28 @@ SORT_OPTIONS = {
     'newest': 'v.created_at DESC, v.id DESC',
     'name': 'v.name ASC',
 }
+
+
+def _parse_guest_count(raw_value):
+    """Validate one exact expected guest count.
+
+    Returns (guest_count, error_response). An empty value means no guest filter.
+    """
+    value = str(raw_value or '').strip()
+    if not value:
+        return None, None
+    if not re.fullmatch(r'[0-9]+', value):
+        return None, (jsonify({
+            'status': 'error',
+            'message': GUEST_COUNT_ERROR,
+        }), 400)
+    guest_count = int(value)
+    if guest_count < 1 or guest_count > MAX_GUEST_COUNT:
+        return None, (jsonify({
+            'status': 'error',
+            'message': GUEST_COUNT_ERROR,
+        }), 400)
+    return guest_count, None
 
 
 def _clean_id_list(raw_value):
@@ -229,17 +258,26 @@ def get_venues():
     Get All Approved & Active Public Venues Endpoint
     GET /api/venues
     """
+    guest_count, guest_error = _parse_guest_count(request.args.get('guest_count'))
+    if guest_error:
+        return guest_error
+
+    where_clauses = ["v.status = 'approved'", "v.is_active = TRUE"]
+    params = []
+    if guest_count is not None:
+        where_clauses.append("v.capacity_min <= %s AND v.capacity_max >= %s")
+        params.extend([guest_count, guest_count])
+
     try:
-        venues = _fetch_venue_rows(
-            ["v.status = 'approved'", "v.is_active = TRUE"],
-            [],
-            SORT_OPTIONS['name'],
-        )
-        return jsonify({
+        venues = _fetch_venue_rows(where_clauses, params, SORT_OPTIONS['name'])
+        body = {
             "status": "success",
             "count": len(venues),
             "data": venues,
-        }), 200
+        }
+        if guest_count is not None:
+            body["guest_count"] = guest_count
+        return jsonify(body), 200
     except Exception:
         return jsonify({
             "status": "error",
@@ -387,17 +425,10 @@ def search_venues():
         """)
         params.extend([event_date, event_date])
 
-    guest_count_raw = (args.get('guest_count') or '').strip()
-    if guest_count_raw:
-        try:
-            guest_count = int(guest_count_raw)
-            if guest_count <= 0:
-                raise ValueError()
-        except (ValueError, TypeError):
-            return jsonify({
-                "status": "error",
-                "message": "guest_count must be a positive integer",
-            }), 400
+    guest_count, guest_error = _parse_guest_count(args.get('guest_count'))
+    if guest_error:
+        return guest_error
+    if guest_count is not None:
         filters_applied['guest_count'] = guest_count
         where_clauses.append("v.capacity_min <= %s AND v.capacity_max >= %s")
         params.extend([guest_count, guest_count])
@@ -529,14 +560,17 @@ def search_venues():
             limit=limit,
             offset=offset,
         )
-        return jsonify({
+        response_body = {
             "status": "success",
             "count": len(venues),
             "total": total,
             "filters_applied": filters_applied,
             "sort": sort_key,
             "data": venues,
-        }), 200
+        }
+        if guest_count is not None:
+            response_body["guest_count"] = guest_count
+        return jsonify(response_body), 200
     except Exception:
         return jsonify({
             "status": "error",

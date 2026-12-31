@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import GuestCountInput from './GuestCountInput';
 import {
   BuildingIcon,
   CheckIcon,
@@ -7,10 +9,8 @@ import {
   XIcon,
 } from './Icons';
 import { PRICE_RANGES } from '../utils/format';
+import { validateGuestCount } from '../utils/guestCount';
 import './VenueFilters.css';
-
-const CAPACITY_MAX = 2000;
-const CAPACITY_STEP = 50;
 
 const PRICING_OPTIONS = [
   { value: 'fixed', label: 'Fixed Price' },
@@ -56,7 +56,7 @@ const VenueFilters = ({
   facilities = [],
   pricingTypes = [],
   venueTypes = [],
-  capacity = { min: 0, max: CAPACITY_MAX },
+  guestCount = '',
   priceRange = '',
   facilityIds = [],
   counts = {},
@@ -65,6 +65,12 @@ const VenueFilters = ({
   mobileOpen = false,
   onClose = () => {},
 }) => {
+  const [guestCountError, setGuestCountError] = useState('');
+
+  useEffect(() => {
+    setGuestCountError(validateGuestCount(guestCount).error);
+  }, [guestCount]);
+
   const amenityOptions = FILTER_AMENITIES.map((name) => {
     const facility = facilities.find((item) => item.name === name);
     return facility
@@ -77,18 +83,24 @@ const VenueFilters = ({
     venueTypes.length +
     facilityIds.length +
     (priceRange ? 1 : 0) +
-    (capacity.min > 0 || capacity.max < CAPACITY_MAX ? 1 : 0);
+    (guestCount ? 1 : 0);
 
-  const capacityLeft = (capacity.min / CAPACITY_MAX) * 100;
-  const capacityRight = 100 - (capacity.max / CAPACITY_MAX) * 100;
-
-  const updateCapacity = (bound, rawValue) => {
-    const value = Number(rawValue);
-    if (bound === 'min') {
-      onChange({ capacityMin: Math.min(value, capacity.max - CAPACITY_STEP) });
-    } else {
-      onChange({ capacityMax: Math.max(value, capacity.min + CAPACITY_STEP) });
+  const updateGuestCount = (rawValue) => {
+    const validation = validateGuestCount(rawValue);
+    setGuestCountError(validation.error);
+    if (validation.valid) {
+      onChange({ guestCount: validation.value });
     }
+  };
+
+  const handleClear = () => {
+    setGuestCountError('');
+    onClear();
+  };
+
+  const handleApply = () => {
+    if (guestCountError) return;
+    onClose();
   };
 
   return (
@@ -109,7 +121,7 @@ const VenueFilters = ({
             Filter Venues
           </h2>
           <div className="venue-filters-header-actions">
-            <button type="button" className="venue-filters-clear" onClick={onClear}>
+            <button type="button" className="venue-filters-clear" onClick={handleClear}>
               Clear All
             </button>
             <button
@@ -169,42 +181,27 @@ const VenueFilters = ({
             <div className="filter-group-title-row">
               <h3 className="filter-group-title">
                 <UsersIcon size={16} />
-                Capacity
+                Number of Guests
               </h3>
-              <span className="filter-capacity-value">
-                {capacity.min} – {capacity.max >= CAPACITY_MAX ? `${CAPACITY_MAX}+` : capacity.max} guests
-              </span>
             </div>
-
-            <div className="capacity-slider">
-              <div className="capacity-track" />
-              <div
-                className="capacity-fill"
-                style={{ left: `${capacityLeft}%`, right: `${capacityRight}%` }}
+            <label className="filter-guest-count">
+              <span className="filter-guest-count-label">Exact guest count</span>
+              <GuestCountInput
+                value={guestCount}
+                onChange={updateGuestCount}
+                onInvalidInput={setGuestCountError}
+                className="filter-guest-count-input"
+                placeholder="Enter number of guests"
+                aria-label="Number of Guests"
+                aria-describedby={guestCountError ? 'sidebar-guest-count-error' : undefined}
+                aria-invalid={Boolean(guestCountError)}
               />
-              <input
-                type="range"
-                min="0"
-                max={CAPACITY_MAX}
-                step={CAPACITY_STEP}
-                value={capacity.min}
-                onChange={(event) => updateCapacity('min', event.target.value)}
-                aria-label="Minimum guest capacity"
-              />
-              <input
-                type="range"
-                min="0"
-                max={CAPACITY_MAX}
-                step={CAPACITY_STEP}
-                value={capacity.max}
-                onChange={(event) => updateCapacity('max', event.target.value)}
-                aria-label="Maximum guest capacity"
-              />
-            </div>
-            <div className="capacity-ticks">
-              <span>50</span>
-              <span>500+</span>
-            </div>
+              {guestCountError && (
+                <span id="sidebar-guest-count-error" className="filter-guest-count-error" role="alert">
+                  {guestCountError}
+                </span>
+              )}
+            </label>
           </section>
 
           <section className="filter-group">
@@ -249,8 +246,8 @@ const VenueFilters = ({
         </div>
 
         <div className="venue-filters-footer">
-          <button type="button" className="venue-filters-apply" onClick={onClose}>
-            Show results{activeFilterCount > 0 ? ` (${activeFilterCount} filters)` : ''}
+          <button type="button" className="venue-filters-apply" onClick={handleApply}>
+            Apply Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
           </button>
         </div>
       </aside>

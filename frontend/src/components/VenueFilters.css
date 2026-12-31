@@ -168,74 +168,51 @@
   color: #2155f5;
 }
 
-.capacity-slider {
-  position: relative;
-  height: 28px;
-  margin-top: 5px;
-}
-
-.capacity-track,
-.capacity-fill {
-  position: absolute;
-  top: 12px;
-  height: 4px;
-  border-radius: 4px;
-}
-
-.capacity-track {
-  left: 0;
-  right: 0;
-  background: #e3eaf5;
-}
-
-.capacity-fill {
-  background: #2155f5;
-}
-
-.capacity-slider input[type='range'] {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 28px;
-  margin: 0;
-  background: none;
-  pointer-events: none;
-  appearance: none;
-  -webkit-appearance: none;
-}
-
-.capacity-slider input[type='range']::-webkit-slider-thumb {
-  width: 16px;
-  height: 16px;
-  border: 2px solid #ffffff;
-  border-radius: 50%;
-  background: #2155f5;
-  box-shadow: 0 1px 5px rgba(16, 43, 85, 0.3);
-  cursor: pointer;
-  pointer-events: auto;
-  appearance: none;
-  -webkit-appearance: none;
-}
-
-.capacity-slider input[type='range']::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border: 2px solid #ffffff;
-  border-radius: 50%;
-  background: #2155f5;
-  box-shadow: 0 1px 5px rgba(16, 43, 85, 0.3);
-  cursor: pointer;
-  pointer-events: auto;
-}
-
-.capacity-ticks {
+.filter-guest-count {
   display: flex;
-  justify-content: space-between;
-  margin-top: 1px;
-  color: #9aa8bc;
-  font-size: 0.66rem;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.filter-guest-count-label {
+  color: #64748b;
+  font-size: 0.72rem;
   font-weight: 600;
+}
+
+.filter-guest-count-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid #dbe3f0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #102b55;
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  font-weight: 600;
+  outline: none;
+}
+
+.filter-guest-count-input::placeholder {
+  color: #9aa8bc;
+  font-weight: 500;
+}
+
+.filter-guest-count-input:focus {
+  border-color: #2155f5;
+  box-shadow: 0 0 0 3px rgba(33, 85, 245, 0.14);
+}
+
+.filter-guest-count-input[aria-invalid='true'] {
+  border-color: #dc2626;
+}
+
+.filter-guest-count-error {
+  color: #dc2626;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.35;
 }
 
 .venue-filters-footer {

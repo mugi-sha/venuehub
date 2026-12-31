@@ -818,7 +818,9 @@ export const filterOfflineVenues = (venues, filters, priceRange = null) => {
     if (filters.city && String(venue.city || '').toLowerCase() !== String(filters.city).toLowerCase()) return false;
     if (filters.eventTypeId && !(venue.event_type_ids || []).map(String).includes(String(filters.eventTypeId))) return false;
     const guests = Number(filters.guestCount || 0);
-    if (guests > 0 && Number(venue.capacity_max || 0) < guests) return false;
+    if (guests > 0 && (
+      Number(venue.capacity_min || 0) > guests || Number(venue.capacity_max || 0) < guests
+    )) return false;
     if (filters.pricingTypes?.length && !filters.pricingTypes.includes(venue.pricing_type)) return false;
     if (filters.venueTypes?.length && !filters.venueTypes.includes(venue.venue_type)) return false;
     if (filters.facilityIds?.length) {

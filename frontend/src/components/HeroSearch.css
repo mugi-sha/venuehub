@@ -123,6 +123,17 @@
   cursor: pointer;
 }
 
+.hero-search-field input[aria-invalid='true'] {
+  color: #c62828;
+}
+
+.hero-search-error {
+  color: #c62828;
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
 .hero-search-field > svg {
   flex-shrink: 0;
   color: #9aa8bc;

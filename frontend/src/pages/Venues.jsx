@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../services/api';
 import { getUser, isLoggedIn } from '../utils/auth';
 import { PRICE_RANGES, getPriceRange } from '../utils/format';
+import { formatNoVenuesForGuestsMessage, validateGuestCount } from '../utils/guestCount';
 import { useToast } from '../context/ToastContext';
 import HeroSearch from '../components/HeroSearch';
 import VenueFilters from '../components/VenueFilters';
@@ -20,7 +21,6 @@ import { ChevronDownIcon, SearchIcon, SlidersIcon } from '../components/Icons';
 import './Venues.css';
 
 const PAGE_SIZE = 12;
-const CAPACITY_MAX = 2000;
 
 const SORT_OPTIONS = [
   { value: 'popular', label: 'Most Popular' },
@@ -56,21 +56,18 @@ const Venues = () => {
   const isCustomer = isLoggedIn() && currentUser?.role === 'customer';
 
   const filters = useMemo(() => {
-    const rawCapacityMin = Number(searchParams.get('capacity_min'));
-    const rawCapacityMax = Number(searchParams.get('capacity_max'));
     const rawMaxBudget = Number(searchParams.get('max_budget'));
+    const guestValidation = validateGuestCount(searchParams.get('guest_count'));
     return {
       city: searchParams.get('city') || '',
       eventTypeId: searchParams.get('event_type_id') || '',
       eventDate: searchParams.get('event_date') || '',
-      guestCount: searchParams.get('guest_count') || '',
+      guestCount: guestValidation.valid ? guestValidation.value : '',
       pricingTypes: (searchParams.get('pricing_type') || '').split(',').filter(Boolean),
       venueTypes: (searchParams.get('venue_type') || '').split(',').filter(Boolean),
       priceRange: searchParams.get('price_range') || '',
       maxBudget: Number.isFinite(rawMaxBudget) && rawMaxBudget > 0 ? rawMaxBudget : 0,
       facilityIds: parseIdList(searchParams.get('facility_ids')),
-      capacityMin: Number.isFinite(rawCapacityMin) && rawCapacityMin > 0 ? rawCapacityMin : 0,
-      capacityMax: Number.isFinite(rawCapacityMax) && rawCapacityMax > 0 ? rawCapacityMax : CAPACITY_MAX,
       sort: searchParams.get('sort') || 'popular',
     };
   }, [searchParams]);
@@ -90,6 +87,8 @@ const Venues = () => {
   const [page, setPage] = useState(1);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
+  const guestCountError = validateGuestCount(searchParams.get('guest_count')).error;
+
   const hasActiveFilters =
     Boolean(filters.city) ||
     Boolean(filters.eventTypeId) ||
@@ -99,9 +98,7 @@ const Venues = () => {
     filters.maxBudget > 0 ||
     filters.pricingTypes.length > 0 ||
     filters.venueTypes.length > 0 ||
-    filters.facilityIds.length > 0 ||
-    filters.capacityMin > 0 ||
-    filters.capacityMax < CAPACITY_MAX;
+    filters.facilityIds.length > 0;
 
   useEffect(() => {
     const syncCompare = () => setCompareIds(readCompareIds());
@@ -180,8 +177,6 @@ const Venues = () => {
       if (filters.pricingTypes.length) params.pricing_type = filters.pricingTypes.join(',');
       if (filters.venueTypes.length) params.venue_type = filters.venueTypes.join(',');
       if (filters.facilityIds.length) params.facility_ids = filters.facilityIds.join(',');
-      if (filters.capacityMin > 0) params.capacity_min = filters.capacityMin;
-      if (filters.capacityMax < CAPACITY_MAX) params.capacity_max = filters.capacityMax;
 
       const range = getPriceRange(filters.priceRange);
       if (range) {
@@ -271,8 +266,9 @@ const Venues = () => {
     });
 
     if (next.get('sort') === 'popular') next.delete('sort');
-    if (next.get('capacity_min') === '0') next.delete('capacity_min');
-    if (next.get('capacity_max') === String(CAPACITY_MAX)) next.delete('capacity_max');
+    // Legacy range-capacity parameters are no longer exposed in the UI.
+    next.delete('capacity_min');
+    next.delete('capacity_max');
 
     setSearchParams(next, { replace: true });
   };
@@ -295,12 +291,12 @@ const Venues = () => {
     if ('venueTypes' in patch) next.venue_type = patch.venueTypes;
     if ('facilityIds' in patch) next.facility_ids = patch.facilityIds;
     if ('priceRange' in patch) next.price_range = patch.priceRange;
-    if ('capacityMin' in patch) next.capacity_min = patch.capacityMin > 0 ? patch.capacityMin : '';
-    if ('capacityMax' in patch) {
-      next.capacity_max = patch.capacityMax < CAPACITY_MAX ? patch.capacityMax : '';
+    if ('guestCount' in patch) {
+      const validation = validateGuestCount(patch.guestCount);
+      if (validation.valid) next.guest_count = validation.value;
     }
 
-    updateParams(next);
+    if (Object.keys(next).length > 0) updateParams(next);
   };
 
   const handleClearFilters = () => {
@@ -417,7 +413,7 @@ const Venues = () => {
             facilities={facilities}
             pricingTypes={filters.pricingTypes}
             venueTypes={filters.venueTypes}
-            capacity={{ min: filters.capacityMin, max: filters.capacityMax }}
+            guestCount={filters.guestCount}
             priceRange={filters.priceRange}
             facilityIds={filters.facilityIds}
             counts={counts}
@@ -470,6 +466,12 @@ const Venues = () => {
               </div>
             </div>
 
+            {guestCountError && !loading && (
+              <div className="venues-guest-error" role="alert">
+                {guestCountError}
+              </div>
+            )}
+
             {!loading && offlineMode && (
               <p className="venues-offline-note" role="status">
                 Offline preview — showing bundled venue photos while the backend is unavailable.
@@ -504,9 +506,11 @@ const Venues = () => {
                 <span className="venues-state-icon"><SearchIcon size={26} /></span>
                 <h2>No venues found</h2>
                 <p>
-                  {hasActiveFilters
-                    ? 'Try widening your budget, changing the guest count, or removing a few filters.'
-                    : 'There are no approved venues in the catalog yet. Please check back soon.'}
+                  {filters.guestCount
+                    ? formatNoVenuesForGuestsMessage(filters.guestCount)
+                    : hasActiveFilters
+                      ? 'Try widening your budget, changing the guest count, or removing a few filters.'
+                      : 'There are no approved venues in the catalog yet. Please check back soon.'}
                 </p>
                 {hasActiveFilters && (
                   <button type="button" className="venues-state-btn" onClick={handleClearFilters}>

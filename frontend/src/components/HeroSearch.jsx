@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import heroImage from '../assets/venue-hero.jpg';
+import GuestCountInput from './GuestCountInput';
 import { PRICE_RANGES } from '../utils/format';
+import { validateGuestCount } from '../utils/guestCount';
 import {
   CalendarIcon,
   ChevronDownIcon,
@@ -22,14 +24,23 @@ const EMPTY_VALUES = {
 
 const HeroSearch = ({ eventTypes = [], initialValues = {}, onSearch }) => {
   const [values, setValues] = useState(() => ({ ...EMPTY_VALUES, ...initialValues }));
+  const [guestCountError, setGuestCountError] = useState('');
 
   const updateValue = (field, value) => {
     setValues((current) => ({ ...current, [field]: value }));
+    if (field === 'guest_count') {
+      setGuestCountError(validateGuestCount(value).error);
+    }
   };
 
   const handleSubmit = (event) => {
     event.preventDefault();
-    if (onSearch) onSearch(values);
+    const validation = validateGuestCount(values.guest_count);
+    if (!validation.valid) {
+      setGuestCountError(validation.error);
+      return;
+    }
+    if (onSearch) onSearch({ ...values, guest_count: validation.value });
   };
 
   return (
@@ -78,14 +89,21 @@ const HeroSearch = ({ eventTypes = [], initialValues = {}, onSearch }) => {
           <label className="hero-search-field">
             <span className="hero-search-icon"><UsersIcon size={20} /></span>
             <span className="hero-search-text">
-              <span className="hero-search-label">Guests</span>
-              <input
-                type="number"
-                min="1"
+              <span className="hero-search-label">Number of Guests</span>
+              <GuestCountInput
                 value={values.guest_count}
-                onChange={(event) => updateValue('guest_count', event.target.value)}
-                placeholder="50 – 200"
+                onChange={(value) => updateValue('guest_count', value)}
+                onInvalidInput={setGuestCountError}
+                placeholder="150"
+                aria-label="Number of Guests"
+                aria-describedby={guestCountError ? 'hero-guest-count-error' : undefined}
+                aria-invalid={Boolean(guestCountError)}
               />
+              {guestCountError && (
+                <span id="hero-guest-count-error" className="hero-search-error" role="alert">
+                  {guestCountError}
+                </span>
+              )}
             </span>
           </label>
 
@@ -125,7 +143,7 @@ const HeroSearch = ({ eventTypes = [], initialValues = {}, onSearch }) => {
 
           <button type="submit" className="hero-search-submit">
             <SearchIcon size={18} />
-            Search
+            Search Venues
           </button>
         </form>
       </div>
