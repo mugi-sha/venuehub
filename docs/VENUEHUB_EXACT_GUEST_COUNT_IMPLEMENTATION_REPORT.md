@@ -132,3 +132,21 @@ Workflows were not modified. To make Actions green, add the missing Vercel secre
 - Input/dropdown visibility improvements: **implemented, deployed, verified live**.
 - Existing filters, sorting, pagination, comparison, favorites, and browse behavior: **preserved; targeted tests + live checks passed**.
 - No secrets committed; `backend/.my.cnf` remains untracked.
+
+## K. Full Deployed-App Audit & Fixes (`da1b57b`)
+A full live audit of `https://webook.vercel.app` + `https://venuehub-api.onrender.com` was run across public/authenticated pages, forms, API endpoints, and desktop/mobile viewports.
+
+### Errors found and fixed
+1. **Homepage platform stats 404**: the frontend called `GET /api/venues/home-stats`, which did not exist in the backend. Every homepage load produced a console/network 404 and all three hero stats showed `—`.
+   - Added `GET /api/venues/home-stats` in `backend/app/routes/venues.py`, returning `approved_venues`, `venue_owners`, and `verified_reviews` counted from existing `venues`, `users`, and `reviews` tables (no schema changes).
+   - Updated `frontend/src/pages/Home.jsx` so a legitimate `0` renders as `0` (not `—`) and a stats-endpoint failure falls back to `0` instead of a permanent dash.
+   - Added SQLite-backed regression tests in `backend/tests/test_home_stats.py` (non-zero and zero counts).
+2. **Pre-existing frontend test failures**: `frontend/src/pages/test_params.test.jsx` rendered `useParams()` outside `<Routes>`, causing 3 failures in the full Vitest suite. Added the route definition; full suite now passes 79/79.
+
+### Audit coverage and results after the fix
+- **Routes (desktop + 390×844 mobile)**: `/`, `/venues` (including exact guest count, combined filters, no-match), `/venues/9`, `/venues/10`, `/venues/11`, `/compare`, `/login`, `/register`, `/forgot-password`, `/owner/apply`, `/owner/activate`, `/admin/invite`, 404 page — no JS exceptions, no console errors, no broken images, no horizontal overflow.
+- **Authenticated customer flows**: UI login → `/dashboard`, `/dashboard/quotations`, `/dashboard/bookings`, `/dashboard/wishlist`, `/dashboard/notifications`, venue save/wishlist (`POST /api/wishlist`), quotation request modal (`POST /api/quotations`), availability check, comparison, newsletter subscribe — all succeeded with zero console/HTTP errors.
+- **API**: all public GET endpoints used by the frontend returned 200; `/api/venues/home-stats` returns `{"approved_venues": 10, "venue_owners": 1, "verified_reviews": 6}`; exact guest-count filtering and validation remain intact.
+- **Expected non-200 responses (not bugs)**: `GET /api/admin/invitations/validate?token=bad` returns 404 with `"This invitation link is invalid."`, displayed by the invitation page; role-restricted endpoints correctly return 403 for customer tokens.
+- **Local checks**: backend `20 passed` (exact guest count + home stats), frontend `79 passed (14 files)`, `npm run build` PASS.
+- **Post-deploy verification**: Render deployment `8989937253` succeeded; live homepage now displays `10 Approved venues`, `1 Registered venue owners`, `6 Verified reviews` with zero network/console errors; frontend bundle `index-ieTyT0v7.js` deployed on Vercel.
