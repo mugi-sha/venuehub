@@ -285,6 +285,49 @@ def get_venues():
         }), 500
 
 
+@venues_bp.route('/home-stats', methods=['GET'])
+def get_home_stats():
+    """Return public platform statistics shown in the homepage hero.
+
+    Counts are derived from existing tables (venues, users, reviews) so no
+    schema changes or background jobs are required.
+    GET /api/venues/home-stats
+    """
+    connection = None
+    try:
+        connection = get_db_connection()
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT COUNT(*) AS total FROM venues WHERE status = 'approved' AND is_active = TRUE"
+            )
+            approved_venues = int(cursor.fetchone()['total'] or 0)
+            cursor.execute(
+                "SELECT COUNT(*) AS total FROM users "
+                "WHERE role = 'venue_owner' AND status = 'active'"
+            )
+            venue_owners = int(cursor.fetchone()['total'] or 0)
+            cursor.execute("SELECT COUNT(*) AS total FROM reviews")
+            verified_reviews = int(cursor.fetchone()['total'] or 0)
+
+        return jsonify({
+            "status": "success",
+            "data": {
+                "approved_venues": approved_venues,
+                "venue_owners": venue_owners,
+                "verified_reviews": verified_reviews,
+            },
+        }), 200
+    except Exception:
+        current_app.logger.exception('Failed to load homepage statistics')
+        return jsonify({
+            "status": "error",
+            "message": "An error occurred while fetching platform statistics",
+        }), 500
+    finally:
+        if connection:
+            connection.close()
+
+
 @venues_bp.route('/login-background', methods=['GET'])
 def get_login_background():
     """Pick an approved venue photo for the login screen.

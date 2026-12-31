@@ -39,8 +39,9 @@ const BUDGET_OPTIONS = [
 const FALLBACK_CITIES = ['Kigali', 'Musanze', 'Rubavu', 'Huye'];
 
 const formatStatValue = (value) => {
+  if (value === null || value === undefined || value === '') return '—';
   const number = Number(value);
-  if (!Number.isFinite(number) || number <= 0) return '—';
+  if (!Number.isFinite(number) || number < 0) return '—';
   return number.toLocaleString();
 };
 
@@ -128,6 +129,14 @@ const Home = () => {
           venue_owners: Number(data.venue_owners ?? 0),
           verified_reviews: Number(data.verified_reviews ?? 0),
         });
+      } else {
+        // Keep the venue count derived above and avoid a permanent dash placeholder
+        // if the statistics endpoint is unavailable.
+        setStats((current) => ({
+          approved_venues: current.approved_venues ?? 0,
+          venue_owners: current.venue_owners ?? 0,
+          verified_reviews: current.verified_reviews ?? 0,
+        }));
       }
 
       setLoading(false);
